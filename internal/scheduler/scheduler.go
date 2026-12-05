@@ -288,17 +288,15 @@ func (s *Scheduler) RunCheckinNow() {
 			}
 			// 其余业务错误也继续走余额查询
 		}
-		// 分桶查余额：快过期窗口内的积分单独标记，pool 优先消耗。
+		// 分桶查余额：快过期窗口内的积分单独标记，pool 优先消耗；逐包明细一并落池供面板展示。
 		// ExpiringSoonWindow<=0 时退化为纯总量（与引入前一致）。
-		remain, total, expiring, err := s.cfg.Upstream.UserResourceDetailed(a, s.cfg.ExpiringSoonWindow)
+		// 总量与明细经 RefreshCredits 一次写入，解冻语义同 ReenableIfCredits。
+		sum, err := s.cfg.Upstream.UserResourceSummary(a, s.cfg.ExpiringSoonWindow)
 		if err != nil {
 			log.Printf("user-resource %s: %v", st.UID, err)
 			continue
 		}
-		s.cfg.Pool.ReenableIfCredits(st.UID, remain, total)
-		if expiring > 0 {
-			s.cfg.Pool.SetCreditsDetailed(st.UID, remain, total, expiring)
-		}
+		s.cfg.Pool.RefreshCredits(st.UID, sum, true)
 	}
 	s.RunStreakBonusNow()
 }
@@ -426,21 +424,17 @@ func (s *Scheduler) RunBalanceRefreshNow() {
 		wg.Add(1)
 		go func(a *auth.Auth, uid string) {
 			defer wg.Done()
-			remain, total, expiring, err := s.cfg.Upstream.UserResourceDetailed(a, s.cfg.ExpiringSoonWindow)
+			sum, err := s.cfg.Upstream.UserResourceSummary(a, s.cfg.ExpiringSoonWindow)
 			// 网关层 401 兜底：强制刷新一次再用新 token 重查（签到路径同款，见 revalidateOn401）。
 			// 死号经此累计 12153 计数，3 跳（约 15 分钟）后自动禁用，余额刷新随之跳过。
 			if upstream.IsGatewayUnauthorized(err) && s.revalidateOn401(a) == nil {
-				remain, total, expiring, err = s.cfg.Upstream.UserResourceDetailed(a, s.cfg.ExpiringSoonWindow)
+				sum, err = s.cfg.Upstream.UserResourceSummary(a, s.cfg.ExpiringSoonWindow)
 			}
 			if err != nil {
 				log.Printf("balance %s: %v", uid, err)
 				return
 			}
-			if expiring > 0 {
-				s.cfg.Pool.SetCreditsDetailed(uid, remain, total, expiring)
-			} else {
-				s.cfg.Pool.ReenableIfCredits(uid, remain, total)
-			}
+			s.cfg.Pool.RefreshCredits(uid, sum, true)
 		}(a, st.UID)
 	}
 	wg.Wait()
@@ -493,4 +487,10 @@ func (s *Scheduler) SetBalanceInterval(d time.Duration) {
 	}
 	s.balanceInterval.Store(int64(d))
 	poke(s.rearmBalance)
+}
+
+// ExpiringSoonWindow 当前生效的快过期积分窗口（构造时注入，运行期不变）；<=0 = 未启用分桶。
+// 面板据此标注「N 天内到期」，单号余额刷新也按同一窗口分桶。
+func (s *Scheduler) ExpiringSoonWindow() time.Duration {
+	return s.cfg.ExpiringSoonWindow
 }

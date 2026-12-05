@@ -44,7 +44,11 @@ import (
 //	       scheduler 闭环与 upstream 开学季接口；任务中心只保留成长任务队列。
 //	1.3.0  新增「等级任务」只读展示（/activity/growth/tasks，无 /v2 前缀）。
 //	       与成长任务是两套独立清单、不互为超集，此前面板完全看不到这 5 项。
-const appVersion = "1.3.0"
+//	1.4.0  面板新增「积分明细」页与单号明细弹层：上游按包返回的积分明细（来源 / 周期 /
+//	       截止 / 全部原始字段）完整透出，账号表积分列标注「N 天内到期」。
+//	       修复快过期分桶读错字段（PackageEndTime → CycleEndTime）：此前 expiring 恒为 0，
+//	       「快过期积分优先消耗」的选号加成从未生效。
+const appVersion = "1.4.0"
 
 func main() {
 	cfgPath := flag.String("config", "config.json", "配置文件路径（默认当前目录 config.json；不存在时自动生成推荐配置）")

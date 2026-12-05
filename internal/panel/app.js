@@ -15,6 +15,12 @@ let refTimer = null;
 let statsRng = '30d', statsData = null, statsPainted = false;
 // 图表当前的点位与峰值：读数槽、悬停高亮、错误降级态都要读这几个。
 let chartPts = [], chartPeak = null, chartPeakIdx = -1;
+// 积分明细同理提到顶层（首屏直接以 #credits 进入时 go() 会立刻调用 loadCredits）。
+// expSoonMin 是服务端的快过期窗口（分钟，0 = 未启用分桶），「N 天内到期」的文案由它生成；
+// creditUID 非空表示单账号明细弹层开着，crData 是它最近一次拿到的数据。
+let expSoonMin = 0, creditsData = null, creditsTick = 0;
+let creditUID = null, crData = null, crFilter = null, crShowDone = false;
+const crOpen = new Set(); // 弹层里展开了「全部字段」的积分包下标
 
 const $ = id => document.getElementById(id);
 
@@ -135,7 +141,7 @@ $('btnKey').onclick = async () => {
 $('keyInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnKey').click(); });
 
 /* ── 路由 ─────────────────────────────────────────────────────────── */
-const TITLES = { accounts: '账号池', stats: '用量统计', taskscenter: '任务中心', models: '模型与档位', config: '配置', logs: '运行日志' };
+const TITLES = { accounts: '账号池', credits: '积分明细', stats: '用量统计', taskscenter: '任务中心', models: '模型与档位', config: '配置', logs: '运行日志' };
 function go(v) {
   view = v;
   document.querySelectorAll('.view').forEach(s => s.hidden = s.id !== 'view-' + v);
@@ -144,6 +150,8 @@ function go(v) {
   if (v === 'models' && !$('mdBody').children.length) loadModels();
   if (v === 'config') loadConfig();
   if (v === 'logs') loadLogs();
+  // 积分明细页每次进入都重读：离开这一页期间后台刷新过的余额要能看见。
+  if (v === 'credits') loadCredits(false);
   // 统计页每次进入都重取一次并重播入场动效：离开这一页期间攒下的量，
   // 回来时应该看到"涨了"，而不是上一轮的静止画面。
   if (v === 'stats') { statsPainted = false; loadStats(true); }
@@ -177,7 +185,15 @@ function renderAccounts(list) {
     const pct = s.credits_total > 0
       ? Math.min(100, Math.round((s.credits || 0) / s.credits_total * 100))
       : Math.round((s.credits || 0) / maxCred * 100);
-    const credTip = s.credits_total > 0 ? '剩余 ' + s.credits + ' / 总额 ' + s.credits_total + '（' + pct + '%）' : '积分（相对池内最高）';
+    const win = fmtWindow(expSoonMin);
+    const credTip = (s.credits_total > 0 ? '剩余 ' + s.credits + ' / 总额 ' + s.credits_total + '（' + pct + '%）' : '积分（相对池内最高）')
+      + (s.credits_expiring > 0 ? '，其中 ' + formatInt(s.credits_expiring) + ' 在' + (win || '快过期窗口') + '内截止' : '')
+      + (hasTime(s.credits_updated_at) ? '，更新于 ' + ago(s.credits_updated_at) : '')
+      + '。点击查看积分明细';
+    // 快过期第二行：窗口内就要作废的积分是这一列最该被看见的数字。
+    const expLine = s.credits_expiring > 0
+      ? '<div class="cellsub warn">' + esc(win ? win + '内到期 ' : '快过期 ') + formatInt(s.credits_expiring) + '</div>'
+      : '';
     const frozen = s.disabled || cool > 0;
     const tu = s.token_usage || {};
     const req = tu.request_count || 0;
@@ -190,7 +206,7 @@ function renderAccounts(list) {
       '<td class="mark" aria-hidden="true"><i></i></td>' +
       '<td class="who"><div class="nm">' + (s.nickname ? esc(s.nickname) : '<span style="color:var(--ink-3)">未命名</span>') + (s.realm === 'global' ? ' <span class="realm-tag">国际版</span>' : '') + '</div><div class="id">' + esc(short) + '</div></td>' +
       '<td>' + tag + note + '</td>' +
-      '<td class="cred" title="' + credTip + '"><div class="n">' + cred + '</div><div class="bar"><i style="width:' + pct + '%"></i></div></td>' +
+      '<td class="cred click" data-a="credits" data-u="' + esc(s.uid) + '" tabindex="0" role="button" aria-label="查看积分明细" title="' + esc(credTip) + '"><div class="n">' + cred + '</div><div class="bar"><i style="width:' + pct + '%"></i></div>' + expLine + '</td>' +
       '<td class="num">' + (s.success_count || 0) + ' <span style="color:var(--ink-3)">/</span> <span style="color:var(--bad)">' + (s.err_total || 0) + '</span></td>' +
       '<td class="num">' + (s.in_flight || 0) + '</td>' +
       '<td class="num usage-cell" title="' + esc(usageTitle) + '"><span class="usage-line" aria-label="' + esc(usageTitle) + '">' +
@@ -222,6 +238,7 @@ async function loadOverview(quiet) {
   const totSum = (d.accounts || []).reduce((a, s) => a + (s.credits_total || 0), 0);
   $('sCredits').textContent = totSum > 0 ? remSum + ' / ' + totSum : remSum;
     $('sSticky').textContent = d.sticky_sessions;
+    expSoonMin = d.expiring_soon_minutes || 0;
     // 版本号只在侧栏底部的 #navVer 显示一处；#navSub 保留静态副标题，
     // 此前两处都写版本号，视觉上重复。
     $('navVer').textContent = 'v' + d.version;
@@ -237,9 +254,11 @@ async function loadOverview(quiet) {
 }
 
 $('accBody').addEventListener('click', async ev => {
-  const b = ev.target.closest('button[data-a]');
+  // 积分单元格本身也是入口（点数字直接进明细弹层），与操作列按钮共用一套委托。
+  const b = ev.target.closest('button[data-a], td.cred.click');
   if (!b) return;
-  const u = b.dataset.u, a = b.dataset.a;
+  const u = b.dataset.u, a = b.tagName === 'TD' ? 'credits' : b.dataset.a;
+  if (a === 'credits') { openCredit(u); return; }
   if (a === 'remove' && !confirm('移除账号将删除池状态与 auths/ 下的凭证文件，且不可恢复。确认移除？')) return;
   if (a === 'disable' && !confirm('禁用后该账号不再参与选号，需手动解冻才能恢复。确认禁用？')) return;
   b.disabled = true;
@@ -263,7 +282,16 @@ $('accBody').addEventListener('click', async ev => {
       toast(r.file_error ? '已移除（凭证文件删除失败：' + r.file_error + '）' : '已移除', 'ok');
     }
   } catch (e) { toast(e.message, 'err'); }
-  finally { b.disabled = false; loadOverview(true); }
+  // 单号动作会改积分（签到 / 余额刷新）：已经读过的积分页顺手跟上，下次进入不是旧数。
+  finally { b.disabled = false; loadOverview(true); if (creditsData) loadCredits(true); }
+});
+// 键盘可达：积分单元格带 tabindex，回车 / 空格等同点击。
+$('accBody').addEventListener('keydown', ev => {
+  if (ev.key !== 'Enter' && ev.key !== ' ') return;
+  const cell = ev.target.closest('td.cred.click');
+  if (!cell) return;
+  ev.preventDefault();
+  openCredit(cell.dataset.u);
 });
 
 $('btnCheckinAll').onclick = async () => {
@@ -282,6 +310,439 @@ $('btnActivityAll').onclick = async () => {
   try { await api('activity_all', { method: 'POST' }); toast('活跃上报已开始，结果见日志', 'ok'); }
   catch (e) { toast(e.message, 'err'); }
 };
+
+/* ── 积分明细 ─────────────────────────────────────────────────────── */
+/* 数据来源：余额刷新（后台定时或手动）时，上游按「积分包」逐个返回的明细，网关原样存在
+   池里——只有本次进程刷新过的账号才有，重启后到首次刷新之间为空。这一段只做聚合与
+   排版，不打上游；要最新值点「从上游刷新」。 */
+
+// CR_BUCKETS 到期分桶，数组顺序即展示顺序。按「本期截止」距现在的时间切分；上游没给
+// 截止时间的包归入 none。点选分桶即按它筛选逐包明细。
+const CR_BUCKETS = [
+  ['over', '已过期'], ['today', '今天'], ['d3', '3 天内'], ['d7', '7 天内'],
+  ['d14', '14 天内'], ['d30', '30 天内'], ['later', '30 天以上'], ['none', '无截止时间'],
+];
+
+// SHORT_REASON 来源构成的简写：格子只有一百多像素宽，写不下完整的授予原因 / 套餐名。
+// 只收现网见过的几种；没收录的截前 10 个字。完整文案在悬停提示与明细弹层里。
+const SHORT_REASON = {
+  'Buddy 加油站签到': '签到',
+  '成长计划奖励': '成长奖励',
+  'Campaign gift': '活动赠送',
+  'CodeBuddy个人体验版': '体验版',
+  'Free Plan Subscription': 'Free Plan',
+  'DeepSeek 服务异常补偿': 'DS 补偿',
+  'DeepSeek-V4.1-Flash 折扣差额返还': 'DS 返还',
+};
+
+// RAW_LABELS 上游积分包字段的中文名。只收实测见过的键，没收录的只显示键名；键名始终
+// 并排展示，方便与上游文档 / 工单对照。
+const RAW_LABELS = {
+  PackageName: '套餐名称', PackageCode: '套餐代码', PackageType: '套餐类型', PkgSourceType: '包来源类型',
+  ProductCode: '产品代码', ProductName: '产品名称', SubProductCode: '子产品代码', SubProductName: '子产品名称',
+  CapacityType: '额度类型', CapacityUnit: '额度单位', OriginUnit: '原始单位',
+  CapacitySize: '总量', CapacityRemain: '剩余', CapacityUsed: '已用',
+  CycleCapacitySize: '周期总量', CycleCapacityRemain: '周期剩余', CycleCapacityUsed: '周期已用',
+  ActualCycleCapacityUsed: '本周期实际已用',
+  CapacitySizePrecise: '总量（精确值）', CapacityRemainPrecise: '剩余（精确值）', CapacityUsedPrecise: '已用（精确值）',
+  CycleCapacitySizePrecise: '周期总量（精确值）', CycleCapacityRemainPrecise: '周期剩余（精确值）', CycleCapacityUsedPrecise: '周期已用（精确值）',
+  CycleStartTime: '本期开始', CycleEndTime: '本期截止', ExpiredTime: '失效时间',
+  CreateTime: '创建时间', DeductionStartTime: '扣费开始', DeductionEndTime: '扣费结束', DeductionProperties: '扣费属性',
+  FeeType: '计费类型', Status: '状态', RemainCycles: '剩余周期数', TotalCycles: '总周期数', ResourceCycleId: '资源周期 ID',
+  ResourceId: '资源 ID', ResourceType: '资源类型', Threshold: '阈值',
+  SupportAutoRenew: '支持自动续期', SupportManualRenew: '支持手动续期', AutoRenewFlag: '自动续期标志',
+  AutoRenewTimeUnit: '续期时间单位', AutoRenewTimeSpan: '续期时间跨度',
+  AppId: '应用 ID', DealName: '订单号', Region: '地域', RegionId: '地域 ID', Zone: '可用区', ZoneId: '可用区 ID',
+  AccountAttributes: '账号属性', BindRecords: '绑定记录',
+};
+
+// fmtWindow 快过期窗口的时长文案：整天 / 整小时 / 分钟。
+function fmtWindow(min) {
+  if (!min) return '';
+  if (min % 1440 === 0) return (min / 1440) + ' 天';
+  if (min % 60 === 0) return (min / 60) + ' 小时';
+  return min + ' 分钟';
+}
+// hasTime Go 的零值时间（0001-01-01…）在本面板一律视同「没有」。
+function hasTime(iso) { return !!iso && !iso.startsWith('0001-'); }
+// pkgMs 包上的时间字段 → 毫秒；没有 / 解析失败 → NaN。
+function pkgMs(iso) { return hasTime(iso) ? new Date(iso).getTime() : NaN; }
+// fmtDT 毫秒时间戳 → "月-日 时:分"（积分页的时间统一这个粒度）；无效 → "—"。
+function fmtDT(ms) {
+  if (!Number.isFinite(ms)) return '—';
+  const d = new Date(ms), p = n => String(n).padStart(2, '0');
+  return p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+}
+// remainText 距截止还剩多久的文字；end 无效返回空串。now 缺省取当前时刻。
+function remainText(end, now) {
+  if (!Number.isFinite(end)) return '';
+  const ms = end - (now == null ? Date.now() : now);
+  if (ms < 0) return '已过期 ' + (ms < -86400000 ? Math.floor(-ms / 86400000) + ' 天' : Math.max(1, Math.floor(-ms / 3600000)) + ' 小时');
+  if (ms < 3600000) return '不足 1 小时';
+  const h = Math.floor(ms / 3600000);
+  return h < 24 ? '剩 ' + h + ' 小时' : '剩 ' + Math.ceil(h / 24) + ' 天';
+}
+// crBucketOf 截止时刻 → 分桶键（见 CR_BUCKETS）。
+function crBucketOf(end, now) {
+  if (!Number.isFinite(end)) return 'none';
+  if (end < now) return 'over';
+  const dayEnd = new Date(now);
+  dayEnd.setHours(23, 59, 59, 999);
+  if (end <= dayEnd.getTime()) return 'today';
+  const days = (end - now) / 86400000;
+  return days <= 3 ? 'd3' : days <= 7 ? 'd7' : days <= 14 ? 'd14' : days <= 30 ? 'd30' : 'later';
+}
+
+// crStats 逐包明细 → 展示用汇总。来源按上游的授予原因（grantReason）归并，没有原因的包
+// 用包名（体验版 / Free Plan 这类订阅额度）；到期分桶与「最早截止」只统计还有剩余的包——
+// 已耗尽的包什么时候截止都不再重要。
+function crStats(pkgs) {
+  const now = Date.now(), groups = new Map(), buckets = {};
+  let live = 0, done = 0, remain = 0, used = 0, size = 0;
+  for (const p of pkgs || []) {
+    const r = p.remain || 0, key = p.reason || p.name || '其他';
+    size += p.size || 0;
+    used += p.used || 0;
+    remain += r;
+    if (r > 0) live++; else done++;
+    let g = groups.get(key);
+    if (!g) groups.set(key, g = { key, sources: [], count: 0, live: 0, size: 0, used: 0, remain: 0, earliest: NaN });
+    g.count++;
+    g.size += p.size || 0;
+    g.used += p.used || 0;
+    g.remain += r;
+    if (p.source && !g.sources.includes(p.source)) g.sources.push(p.source);
+    if (r <= 0) continue;
+    g.live++;
+    const end = pkgMs(p.end_at), b = crBucketOf(end, now);
+    buckets[b] = (buckets[b] || 0) + r;
+    if (Number.isFinite(end) && (!Number.isFinite(g.earliest) || end < g.earliest)) g.earliest = end;
+  }
+  const order = [...groups.values()].sort((a, b) => b.remain - a.remain || b.size - a.size);
+  return { groups: order, buckets, live, done, remain, used, size };
+}
+
+async function loadCredits(quiet) {
+  try {
+    const d = await api('credits');
+    creditsData = d;
+    renderCredits(d);
+  } catch (e) {
+    $('crNote').textContent = '读取失败：' + e.message;
+    if (!quiet) toast(e.message, 'err');
+  }
+}
+
+function shortReason(k) { return SHORT_REASON[k] || (k.length > 10 ? k.slice(0, 10) + '…' : k); }
+
+// compHTML 来源构成：一根分段条 + 一行文字。分段按剩余量降序、最多 5 段，其余并成
+// 「其他」；完整清单放 title。
+function compHTML(st) {
+  const gs = st.groups.filter(g => g.remain > 0);
+  if (!gs.length) return '<div class="comp">无剩余</div>';
+  const segs = gs.slice(0, 5).map(g => ({ k: g.key, r: g.remain }));
+  const rest = gs.slice(5).reduce((s, g) => s + g.remain, 0);
+  if (rest > 0) segs.push({ k: '其他', r: rest });
+  const bar = '<div class="stack" aria-hidden="true">' + segs.map((s, i) =>
+    '<i class="s' + (i % 3) + '" style="width:' + (s.r / st.remain * 100).toFixed(2) + '%"></i>').join('') + '</div>';
+  return bar + '<div class="comp" title="' + esc(gs.map(g => g.key + ' ' + formatInt(g.remain)).join('\n')) + '">' +
+    segs.map(s => esc(shortReason(s.k)) + ' <b>' + formatInt(s.r) + '</b>').join(' · ') + '</div>';
+}
+
+// creditRow 「积分明细」页的一行。has=false 表示本次进程还没刷新过这个账号：总量来自
+// 持久化状态，逐包明细为空。
+function creditRow(a, st, win, has) {
+  const cls = a.disabled ? 'off' : a.cooling ? 'cool' : '';
+  const pct = a.credits_total > 0 ? Math.min(100, Math.round((a.credits || 0) / a.credits_total * 100)) : 0;
+  const short = a.uid.length > 16 ? a.uid.slice(0, 16) + '…' : a.uid;
+  const muted = 'style="color:var(--ink-3)"';
+  const expiring = a.credits_expiring > 0;
+  // 快过期列：窗口内就要作废的量；今天就要截止的部分再单独标一行。
+  const expCell = expiring
+    ? '<span style="color:var(--warn)"><b>' + formatInt(a.credits_expiring) + '</b></span>' +
+      ((st.buckets.today || 0) > 0 ? '<div class="cellsub warn">含今天截止 ' + formatInt(st.buckets.today) + '</div>' : '')
+    : '<span ' + muted + '>—</span>';
+  const expTip = expiring ? formatInt(a.credits_expiring) + ' 分在' + (win || '快过期窗口') + '内截止' : '快过期窗口内没有积分';
+  return '<tr class="' + cls + '" data-u="' + esc(a.uid) + '" title="uid: ' + esc(a.uid) + ' · 点击查看积分明细">' +
+    '<td class="mark" aria-hidden="true"><i></i></td>' +
+    '<td class="who"><div class="nm">' + (a.nickname ? esc(a.nickname) : '<span style="color:var(--ink-3)">未命名</span>') + (a.realm === 'global' ? ' <span class="realm-tag">国际版</span>' : '') + '</div><div class="id">' + esc(short) + '</div></td>' +
+    '<td class="cred" title="剩余 ' + formatInt(a.credits || 0) + ' / 总额 ' + formatInt(a.credits_total || 0) + '（' + pct + '%）"><div class="n">' + formatInt(a.credits || 0) + '<span class="of">/' + formatInt(a.credits_total || 0) + '</span></div><div class="bar"><i style="width:' + pct + '%"></i></div></td>' +
+    '<td class="num" ' + muted + '>' + (has ? formatInt(st.used) : '—') + '</td>' +
+    '<td class="num" title="' + esc(expTip) + '">' + expCell + '</td>' +
+    '<td class="crcomp">' + (has ? compHTML(st) : '<div class="comp">待刷新</div>') + '</td>' +
+    '<td class="num">' + (has ? formatInt(st.live) + ' <span ' + muted + '>/</span> ' + formatInt(st.done) : '—') + '</td>' +
+    '<td class="num" ' + muted + '>' + ago(a.credits_updated_at) + '</td>' +
+    '<td class="acts">' +
+      '<button class="xs ghost" data-a="live" data-u="' + esc(a.uid) + '" title="向上游重查这个账号">刷新</button>' +
+      '<button class="xs primary" data-a="detail" data-u="' + esc(a.uid) + '">明细</button>' +
+    '</td></tr>';
+}
+
+function renderCredits(d) {
+  const accs = d.accounts || [], win = fmtWindow(d.expiring_soon_minutes);
+  let rem = 0, tot = 0, exp = 0, used = 0, live = 0, done = 0, today = 0, loaded = 0;
+  const rows = accs.map(a => {
+    const has = hasTime(a.credits_updated_at), st = crStats(a.packages);
+    rem += a.credits || 0;
+    tot += a.credits_total || 0;
+    exp += a.credits_expiring || 0;
+    if (!has) return creditRow(a, st, win, false);
+    loaded++;
+    used += st.used;
+    live += st.live;
+    done += st.done;
+    today += st.buckets.today || 0;
+    return creditRow(a, st, win, true);
+  }).join('');
+  $('crRemain').textContent = tot > 0 ? formatInt(rem) + ' / ' + formatInt(tot) : formatInt(rem);
+  $('crExpiring').textContent = formatInt(exp);
+  $('crExpiringK').textContent = win ? win + '内截止' : '快过期';
+  $('crToday').textContent = formatInt(today);
+  $('crUsed').textContent = formatInt(used);
+  $('crPacks').textContent = formatInt(live) + ' / ' + formatInt(done);
+  $('crLoaded').textContent = loaded + ' / ' + accs.length;
+  const pending = accs.length - loaded;
+  $('crNote').textContent = pending ? pending + ' 个账号的明细待刷新（本次运行还没查过上游）' : '明细取自最近一次余额刷新';
+  $('crBody').innerHTML = rows || '<tr><td colspan="9"><div class="empty"><div class="big">账号池是空的</div>先在「账号池」页添加账号</div></td></tr>';
+}
+
+$('btnCreditsReload').onclick = () => loadCredits(false);
+$('btnCreditsLive').onclick = async () => {
+  const b = $('btnCreditsLive');
+  b.disabled = true; b.textContent = '刷新中…';
+  try { await api('balance_all', { method: 'POST' }); await loadCredits(true); toast('已从上游刷新全部账号的积分', 'ok'); }
+  catch (e) { toast('刷新失败：' + e.message, 'err'); loadCredits(true); }
+  finally { b.disabled = false; b.textContent = '从上游刷新全部'; }
+};
+$('crBody').addEventListener('click', async ev => {
+  const btn = ev.target.closest('button[data-a]');
+  if (btn && btn.dataset.a === 'live') {
+    btn.disabled = true;
+    try { await api('accounts/' + encodeURIComponent(btn.dataset.u) + '/balance', { method: 'POST' }); toast('已从上游刷新', 'ok'); }
+    catch (e) { toast(e.message, 'err'); }
+    finally { loadCredits(true); loadOverview(true); }
+    return;
+  }
+  const row = ev.target.closest('tr[data-u]');
+  if (row) openCredit(row.dataset.u);
+});
+
+/* 单账号明细弹层：概览 → 按来源 → 到期分布 → 逐包明细 → （展开）上游全部字段，
+   由粗到细四层，每一层都能回答上一层引出的问题。 */
+function closeCredit() { $('creditVeil').classList.remove('on'); creditUID = null; crData = null; }
+$('btnCloseCredit').onclick = closeCredit;
+
+async function openCredit(uid) {
+  creditUID = uid;
+  crFilter = null; crShowDone = false; crOpen.clear(); crData = null;
+  $('crWho').textContent = '';
+  $('crMeta').textContent = '';
+  $('crDlgBody').innerHTML = '<div class="state"><span class="dots">读取中</span></div>';
+  $('btnCrLive').disabled = true;
+  $('creditVeil').classList.add('on');
+  const path = 'accounts/' + encodeURIComponent(uid);
+  try {
+    let d = await api(path + '/credits');
+    // 本次运行还没刷新过这个账号（重启后池里只有总量、没有明细）：直接向上游取一次，
+    // 别让人对着「待刷新」再找一遍按钮。
+    if (!hasTime(d.credits_updated_at)) d = await api(path + '/balance', { method: 'POST' });
+    // 等待期间已经切到别的账号或关掉了弹层：丢弃这次结果。
+    if (creditUID !== uid) return;
+    crData = d;
+    renderCreditDialog(false);
+  } catch (e) {
+    if (creditUID !== uid) return;
+    $('crDlgBody').innerHTML = '<div class="state err">' + esc(e.message) + '</div>';
+  } finally {
+    if (creditUID === uid) $('btnCrLive').disabled = false;
+  }
+}
+
+// reloadCreditDialog 用池内快照重绘弹层（全量刷新之后），不打上游。
+async function reloadCreditDialog() {
+  const uid = creditUID;
+  if (!uid) return;
+  try {
+    const d = await api('accounts/' + encodeURIComponent(uid) + '/credits');
+    if (creditUID !== uid) return;
+    crData = d;
+    renderCreditDialog(true);
+  } catch (e) { /* 概览已提示 */ }
+}
+
+$('btnCrLive').onclick = async () => {
+  const uid = creditUID;
+  if (!uid) return;
+  const b = $('btnCrLive');
+  b.disabled = true; b.textContent = '刷新中…';
+  try {
+    const d = await api('accounts/' + encodeURIComponent(uid) + '/balance', { method: 'POST' });
+    if (creditUID !== uid) return;
+    crData = d;
+    renderCreditDialog(true);
+    toast('已从上游刷新', 'ok');
+  } catch (e) { toast(e.message, 'err'); }
+  finally {
+    b.disabled = false; b.textContent = '从上游刷新';
+    loadCredits(true); loadOverview(true);
+  }
+};
+
+// renderCreditDialog 重绘弹层正文。keepScroll=true 保留滚动位置——筛选 / 展开都是对着
+// 中段的表操作，重绘后跳回顶部会让人找不到刚才点的那一行。
+function renderCreditDialog(keepScroll) {
+  const d = crData;
+  if (!d) return;
+  const body = $('crDlgBody'), top = body.scrollTop;
+  const pkgs = d.packages || [], st = crStats(pkgs);
+  const win = fmtWindow(d.expiring_soon_minutes || expSoonMin);
+
+  $('crWho').textContent = (d.nickname || String(d.uid || '').slice(0, 16)) + (d.realm === 'global' ? '（国际版）' : '');
+  const meta = ['uid ' + d.uid];
+  meta.push(hasTime(d.credits_updated_at) ? '更新于 ' + ago(d.credits_updated_at) : '本次运行尚未刷新');
+  if (d.total_count) meta.push('上游返回 ' + d.total_count + ' 个包');
+  if (d.total_dosage) meta.push('TotalDosage ' + formatInt(d.total_dosage));
+  $('crMeta').textContent = meta.join(' · ');
+
+  if (!pkgs.length) {
+    body.innerHTML = '<div class="empty"><div class="big">没有积分包明细</div>上游没有返回这个账号的积分包，可点「从上游刷新」重试</div>';
+    return;
+  }
+
+  /* 1. 概览。 */
+  const pct = st.size > 0 ? Math.round(st.remain / st.size * 1000) / 10 : 0;
+  const expiring = d.credits_expiring || 0, todayExp = st.buckets.today || 0;
+  const summary =
+    '<div class="stats crstats">' +
+      '<div class="stat"><div class="v">' + formatInt(st.remain) + '<span class="of"> / ' + formatInt(st.size) + '</span></div><div class="k">剩余 / 总额 · ' + pct + '%</div></div>' +
+      '<div class="stat"><div class="v">' + formatInt(st.used) + '</div><div class="k">已用</div></div>' +
+      '<div class="stat' + (expiring > 0 ? ' warn' : '') + '"><div class="v">' + formatInt(expiring) + '</div><div class="k">' + esc(win ? win + '内截止' : '快过期') + '</div></div>' +
+      '<div class="stat' + (todayExp > 0 ? ' bad' : '') + '"><div class="v">' + formatInt(todayExp) + '</div><div class="k">今天截止</div></div>' +
+      '<div class="stat good"><div class="v">' + formatInt(st.live) + '</div><div class="k">生效中的包</div></div>' +
+      '<div class="stat"><div class="v">' + formatInt(st.done) + '</div><div class="k">已耗尽 / 失效</div></div>' +
+    '</div>';
+
+  /* 2. 按来源。 */
+  const srcRows = st.groups.map(g => {
+    const share = st.remain > 0 ? Math.round(g.remain / st.remain * 1000) / 10 : 0;
+    const earliest = Number.isFinite(g.earliest)
+      ? fmtDT(g.earliest) + ' <span style="color:var(--ink-3)">' + esc(remainText(g.earliest)) + '</span>'
+      : '—';
+    return '<tr><td class="who"><div class="nm">' + esc(g.key) + '</div><div class="id">' + esc(g.sources.join(' · ') || '—') + '</div></td>' +
+      '<td class="num">' + g.count + ' <span style="color:var(--ink-3)">/ ' + g.live + '</span></td>' +
+      '<td class="num">' + formatInt(g.size) + '</td>' +
+      '<td class="num" style="color:var(--ink-3)">' + formatInt(g.used) + '</td>' +
+      '<td class="num"><b>' + formatInt(g.remain) + '</b></td>' +
+      '<td class="cred" title="占该账号剩余积分 ' + share + '%"><div class="n">' + share + '%</div><div class="bar"><i style="width:' + share + '%"></i></div></td>' +
+      '<td class="num">' + earliest + '</td></tr>';
+  }).join('');
+  const sources =
+    '<div class="box crbox"><header><h3>按来源</h3><span class="grow"></span><span class="note">按上游授予原因归并 · 最早截止只看还有剩余的包</span></header>' +
+    '<div class="tbl-wrap"><table class="acc md"><thead><tr><th>来源</th><th>包数 / 生效</th><th>总量</th><th>已用</th><th>剩余</th><th>剩余占比</th><th>最早截止</th></tr></thead><tbody>' +
+    (srcRows || '<tr><td colspan="7"><div class="empty">没有数据</div></td></tr>') + '</tbody></table></div></div>';
+
+  /* 3. 到期分布：分桶本身是筛选开关。 */
+  const chipCls = k => k === 'over' ? 'overdue' : (k === 'today' || k === 'd3') ? 'urgent' : '';
+  const chips = CR_BUCKETS.map(([k, label]) => {
+    const n = st.buckets[k] || 0;
+    return '<button class="xs chip' + (n ? ' ' + chipCls(k) : ' zero') + (crFilter === k ? ' on' : '') + '" data-b="' + k +
+      '" title="只看' + label + '截止的包">' + label + '<b>' + formatInt(n) + '</b></button>';
+  }).join('');
+  const buckets =
+    '<div class="box crbox"><header><h3>到期分布</h3><span class="grow"></span><span class="note">按本期截止时间统计剩余积分 · 点击分桶筛选下方明细</span></header>' +
+    '<div class="crchips">' + chips + '</div></div>';
+
+  /* 4. 逐包明细：截止越早越靠前，先看到马上要作废的；没有截止时间的排最后。 */
+  const now = Date.now();
+  const endKey = end => Number.isFinite(end) ? end : Number.MAX_SAFE_INTEGER;
+  const shown = pkgs.map((p, i) => ({ p, i, end: pkgMs(p.end_at) }))
+    .filter(x => (crShowDone || (x.p.remain || 0) > 0) && (!crFilter || crBucketOf(x.end, now) === crFilter))
+    .sort((a, b) => endKey(a.end) - endKey(b.end) || a.i - b.i);
+  const pkgRows = shown.map(({ p, i, end }) => {
+    const alive = (p.remain || 0) > 0;
+    const usedPct = p.size > 0 ? Math.min(100, Math.round((p.used || 0) / p.size * 100)) : 0;
+    // CapacityType=4 实测是按周期发放的额度（体验版 / Free Plan：本期截止 = 月底），
+    // 与一次性的赠送包性质不同，标出来。
+    const cyclic = p.raw && Number(p.raw.CapacityType) === 4;
+    const endCls = !alive ? '' : end < now ? ' exp-over' : end - now < 7 * 86400000 ? ' exp-soon' : '';
+    const rt = remainText(end, now);
+    return '<tr class="crpkg' + (crOpen.has(i) ? ' open' : '') + '" data-i="' + i + '" title="点击展开上游全部字段">' +
+      '<td class="who"><div class="nm">' + esc(p.reason || p.name || '其他') + '</div><div class="id">' + esc(p.name || '—') + (cyclic ? ' · 周期额度' : '') + '</div></td>' +
+      '<td class="num">' + formatInt(p.size || 0) + '</td>' +
+      '<td class="num"><b>' + formatInt(p.remain || 0) + '</b></td>' +
+      '<td class="num" style="color:var(--ink-3)">' + formatInt(p.used || 0) + '</td>' +
+      '<td class="cred" title="已用 ' + usedPct + '%"><div class="bar"><i style="width:' + usedPct + '%"></i></div></td>' +
+      '<td class="num">' + fmtDT(pkgMs(p.created_at)) + '</td>' +
+      '<td class="num">' + fmtDT(pkgMs(p.start_at)) + '</td>' +
+      '<td class="num' + endCls + '">' + fmtDT(end) + (alive && rt ? '<div class="cellsub">' + esc(rt) + '</div>' : '') + '</td>' +
+      '<td>' + (alive ? '<span class="tag ok">生效中</span>' : '<span class="tag mute">已耗尽</span>') +
+        (alive && p.status ? ' <span class="tag mute">状态 ' + esc(p.status) + '</span>' : '') + '</td>' +
+      '</tr>' +
+      (crOpen.has(i) ? '<tr class="crraw"><td colspan="9">' + rawGrid(p) + '</td></tr>' : '');
+  }).join('');
+  const packages =
+    '<div class="box crbox"><header><h3>积分包明细 <span class="note">' + shown.length + ' / ' + pkgs.length + '</span></h3><span class="grow"></span>' +
+    '<label class="sel-note"><input type="checkbox" id="crShowDone"' + (crShowDone ? ' checked' : '') + '> 显示已耗尽（' + st.done + '）</label></header>' +
+    '<div class="tbl-wrap"><table class="acc md"><thead><tr><th>来源 / 套餐</th><th>总量</th><th>剩余</th><th>已用</th><th>用量</th><th>发放时间</th><th>本期开始</th><th>本期截止</th><th>状态</th></tr></thead><tbody>' +
+    (pkgRows || '<tr><td colspan="9"><div class="empty">' + (crFilter ? '这个分桶里没有积分包' : '没有生效中的积分包') + '</div></td></tr>') +
+    '</tbody></table></div></div>';
+
+  body.innerHTML = summary + sources + buckets + packages;
+  if (keepScroll) body.scrollTop = top;
+}
+
+$('crDlgBody').addEventListener('click', ev => {
+  const chip = ev.target.closest('button[data-b]');
+  if (chip) {
+    crFilter = crFilter === chip.dataset.b ? null : chip.dataset.b;
+    renderCreditDialog(true);
+    return;
+  }
+  const row = ev.target.closest('tr.crpkg');
+  if (!row) return;
+  const i = Number(row.dataset.i);
+  if (crOpen.has(i)) crOpen.delete(i); else crOpen.add(i);
+  renderCreditDialog(true);
+});
+$('crDlgBody').addEventListener('change', ev => {
+  if (ev.target.id !== 'crShowDone') return;
+  crShowDone = ev.target.checked;
+  renderCreditDialog(true);
+});
+
+// rawGrid 上游单个积分包的全部原始字段，两列「中文名 + 键名 → 值」。
+function rawGrid(p) {
+  const raw = p.raw;
+  if (!raw) return '<div class="empty">这条明细没有原始字段</div>';
+  const keys = Object.keys(raw);
+  return '<div class="cellsub" style="padding:2px 0 8px">上游原始字段 · ' + keys.length + ' 个（账号标识已脱去）</div>' +
+    '<div class="rawgrid">' + keys.map(k =>
+      '<div class="rk" title="' + esc(k) + '">' + esc(RAW_LABELS[k] || '') + '<small>' + esc(k) + '</small></div><div class="rv">' + rawVal(raw[k], k) + '</div>'
+    ).join('') + '</div>';
+}
+
+// rawVal 原始字段值的展示形态。第一要求是不丢信息，其次才是好读：时间戳 / 副本时间串
+// 旁边补上可读时间，键值对数组（AccountAttributes）拆成逐行，null 与空串淡显。
+function rawVal(v, k) {
+  const dim = s => '<i class="null">' + s + '</i>';
+  if (v === null || v === undefined) return dim('null');
+  if (Array.isArray(v)) {
+    if (!v.length) return dim('[]');
+    if (v.every(x => x && typeof x === 'object' && 'Key' in x)) {
+      return v.map(x => esc(x.Key) + ' = <b>' + esc(x.Value) + '</b>' + (x.Type != null ? dim('（Type ' + esc(x.Type) + '）') : '')).join('<br>');
+    }
+    return v.map(x => esc(typeof x === 'object' ? JSON.stringify(x) : x)).join('<br>');
+  }
+  if (typeof v === 'object') return esc(JSON.stringify(v));
+  if (typeof v === 'number' && /Time$/.test(k) && v > 1e12) return esc(fmtDT(v)) + ' ' + dim(String(v));
+  if (typeof v === 'string' && /Time$/.test(k) && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(v)) {
+    // 上游墙钟串固定 UTC+8；"9999-99-99"（长期有效）解析不了，原样显示。
+    const ms = Date.parse(v.replace(' ', 'T') + '+08:00');
+    return esc(v) + (Number.isFinite(ms) ? ' ' + dim(remainText(ms)) : '');
+  }
+  if (v === '') return dim('""');
+  return esc(String(v));
+}
 
 /* ── 模型 ─────────────────────────────────────────────────────────── */
 async function loadModels() {
@@ -867,6 +1328,9 @@ $('btnRefresh').onclick = async () => {
   try {
     await api('balance_all', { method: 'POST' });
     await loadOverview(true);
+    // 全量刷新写回的是同一份池内快照：读过的积分页与开着的明细弹层一并重读。
+    if (creditsData) await loadCredits(true);
+    if (creditUID) await reloadCreditDialog();
     toast('余额已从上游刷新', 'ok');
   } catch (e) { toast('刷新失败：' + e.message, 'err'); await loadOverview(true); }
   finally { b.disabled = false; b.textContent = '刷新'; }
@@ -878,6 +1342,8 @@ function refreshVisible() {
   if (view === 'accounts') loadOverview(true);
   else if (view === 'logs') loadLogs();
   else if (view === 'stats') loadStats(true);
+  // 积分明细带着逐包数据，体积远大于概览：不跟 5 秒轮询，可见期间每 30 秒重读一次。
+  else if (view === 'credits') { if (++creditsTick % 6 === 0) loadCredits(true); }
   else if (view === 'taskscenter') pollQueueOnce();
 }
 function start() {

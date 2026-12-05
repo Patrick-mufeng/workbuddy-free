@@ -10,28 +10,8 @@ func (p *Pool) SetCredits(uid string, credits, total int64) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if e, ok := p.byUID[uid]; ok {
-		e.credits = credits
-		e.creditsTotal = total
-		p.dirty.Store(true)
-	}
-}
-
-// SetCreditsDetailed 更新账号余额/总额 + 快过架子集（签到与余额刷新时调用，
-// 供选号优先消耗快过期积分）。expiring 会被钳到 [0, credits]：上游分桶异常时
-// 不污染权重。
-func (p *Pool) SetCreditsDetailed(uid string, credits, total, expiring int64) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if e, ok := p.byUID[uid]; ok {
-		if expiring < 0 {
-			expiring = 0
-		}
-		if expiring > credits {
-			expiring = credits
-		}
-		e.credits = credits
-		e.creditsTotal = total
-		e.creditsExpiring = expiring
+		// 只写总量：此前刷新得到的快过期/逐包明细随之作废（见 setCreditsLocked）。
+		e.setCreditsLocked(credits, total)
 		p.dirty.Store(true)
 	}
 }

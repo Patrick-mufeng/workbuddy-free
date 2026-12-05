@@ -380,6 +380,26 @@ label.fld > .hint { display: block; font-size: 11px; color: var(--ink-3); margin
 .acts { display: flex; gap: 5px; justify-content: flex-end; white-space: nowrap; }
 .acts button { padding: 3px 7px; font-size: 11.5px; white-space: nowrap; flex: none; box-shadow: 2px 2px 0 0 rgba(0,0,0,.4); }
 
+/* ── 积分明细 ─────────────────────────────────────────────────────
+   账号表积分列的第二行（快过期）与「积分明细」页的来源构成条。
+   构成条沿用量条的抖动纹理：各来源分段用三种缝宽区分，段间留 2px 底色缝——
+   单一强调色的约束下，这是能把「几类来源各占多少」读出来的最小做法。 */
+.acc td.cred.click { cursor: pointer; }
+.acc tbody tr:hover td.cred.click .n { text-decoration: underline dotted; text-underline-offset: 3px; }
+.cellsub { margin-top: 3px; font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+.cellsub.warn { color: var(--warn); }
+.cellsub.warn::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 5px; background: var(--warn); vertical-align: 1px; }
+.acc td.exp-soon { color: var(--warn); }
+.acc td.exp-over { color: var(--bad); }
+.acc.cr .who { max-width: 150px; }
+.crcomp { min-width: 170px; max-width: 230px; }
+.stack { display: flex; gap: 2px; height: 8px; background: var(--bg); border: 1px solid var(--line); overflow: hidden; }
+.stack i { display: block; flex: none; min-width: 2px; height: 100%; background-image: repeating-linear-gradient(90deg, var(--accent) 0 3px, transparent 3px 5px); }
+.stack i.s1 { background-image: repeating-linear-gradient(90deg, var(--accent) 0 3px, transparent 3px 8px); }
+.stack i.s2 { background-image: repeating-linear-gradient(90deg, var(--accent) 0 3px, transparent 3px 12px); }
+.comp { margin-top: 5px; font-size: 11px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.comp b { color: var(--ink); font-weight: 700; }
+
 .empty { padding: 40px 20px; text-align: center; color: var(--ink-3); }
 .empty .big { font-size: 13px; color: var(--ink-2); margin-bottom: 6px; }
 
@@ -526,6 +546,33 @@ legend { font-size: 11.5px; color: var(--ink-3); font-weight: 700; padding-botto
 }
 .state { font-size: 12.5px; color: var(--ink-2); display: flex; align-items: center; gap: 8px; }
 .state.ok { color: var(--ok); } .state.err { color: var(--bad); }
+
+/* 积分明细弹层：比默认弹层宽（逐包表有 9 列），内部分块不用硬投影——
+   弹层自身已经浮在遮罩上，再给每个子块投影就脏了。 */
+.dlg.crdlg { width: 1120px; }
+.dlg .crbox { border-width: 1px; box-shadow: none; margin-bottom: 14px; }
+.dlg .crbox > header { padding: 7px 12px; border-bottom-width: 1px; }
+.dlg .crbox > header h3 { font-size: 11.5px; }
+.dlg .crstats { margin-bottom: 14px; }
+.dlg .crstats .stat { padding: 10px 13px; }
+.dlg .crstats .stat .v { font-size: 19px; }
+.dlg .crstats .stat .v .of { color: var(--ink-3); font-size: 12px; font-weight: 500; }
+.crchips { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px; }
+.crchips .chip b { margin-left: 5px; font-variant-numeric: tabular-nums; }
+.crchips .chip.zero { opacity: .5; }
+.crchips .chip.urgent b { color: var(--warn); }
+.crchips .chip.overdue b { color: var(--bad); }
+.crchips .chip.on { opacity: 1; background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
+.crchips .chip.on b { color: var(--accent-ink); }
+.acc tbody tr.crpkg { cursor: pointer; }
+.acc tbody tr.crpkg.open td { background: var(--surface-2); border-bottom: none; }
+.crraw td { padding: 10px 14px; background: var(--bg); border-bottom: 1px solid var(--line-soft); }
+.rawgrid { display: grid; grid-template-columns: 230px minmax(0, 1fr) 230px minmax(0, 1fr); column-gap: 18px; font-size: 11.5px; }
+.rawgrid .rk { padding: 3px 0; border-bottom: 1px solid var(--line-soft); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rawgrid .rk small { margin-left: 6px; color: var(--ink-3); font-size: 10.5px; }
+.rawgrid .rv { padding: 3px 0; border-bottom: 1px solid var(--line-soft); word-break: break-all; font-variant-numeric: tabular-nums; }
+.rawgrid i.null { color: var(--ink-3); font-style: normal; }
+@media (max-width: 900px) { .dlg.crdlg { width: 100%; } .rawgrid { grid-template-columns: 160px minmax(0, 1fr); } }
 /* 光标式省略号：终端里等待就是这样闪的 */
 .dots::after { content: "▊"; color: var(--accent); margin-left: 4px; animation: blink 1s steps(2) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
@@ -561,6 +608,9 @@ legend { font-size: 11.5px; color: var(--ink-3); font-weight: 700; padding-botto
       <li><a href="#accounts" data-view="accounts" class="on">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="5.5" r="2.6"/><path d="M2.8 13.5c.6-2.6 2.7-4 5.2-4s4.6 1.4 5.2 4"/></svg>
         账号池</a></li>
+      <li><a href="#credits" data-view="credits">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><ellipse cx="8" cy="4.2" rx="5.5" ry="2.2"/><path d="M2.5 4.2v4c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2v-4M2.5 8.2v4c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2v-4"/></svg>
+        积分明细</a></li>
       <li><a href="#stats" data-view="stats">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 13.5h12"/><path d="M4.2 13.5V8.6M8 13.5V4.2M11.8 13.5V6.8"/></svg>
         用量统计</a></li>
@@ -626,6 +676,37 @@ legend { font-size: 11.5px; color: var(--ink-3); font-weight: 700; padding-botto
             <th>成功 / 失败</th><th>在途</th><th>用量</th><th>最近成功</th><th class="c-acts"></th>
           </tr></thead>
           <tbody id="accBody"></tbody>
+        </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 积分明细：各账号横向对比；点行进入单账号弹层（概览 / 按来源 / 到期分布 / 逐包 / 全部字段） -->
+    <section class="view" id="view-credits" hidden>
+      <div class="stats">
+        <div class="stat"><div class="v" id="crRemain">-</div><div class="k">剩余 / 总额</div></div>
+        <div class="stat warn"><div class="v" id="crExpiring">-</div><div class="k" id="crExpiringK">快过期</div></div>
+        <div class="stat bad"><div class="v" id="crToday">-</div><div class="k">今日截止</div></div>
+        <div class="stat"><div class="v" id="crUsed">-</div><div class="k">已用</div></div>
+        <div class="stat"><div class="v" id="crPacks">-</div><div class="k">生效包 / 已耗尽</div></div>
+        <div class="stat"><div class="v" id="crLoaded">-</div><div class="k">已载入明细</div></div>
+      </div>
+
+      <div class="box">
+        <header>
+          <h3>各账号积分明细</h3>
+          <span class="grow"></span>
+          <span class="note" id="crNote"></span>
+          <button class="xs" id="btnCreditsReload">重新读取</button>
+          <button class="xs" id="btnCreditsLive">从上游刷新全部</button>
+        </header>
+        <div class="tbl-wrap">
+        <table class="acc cr">
+          <thead><tr>
+            <th class="mark" aria-hidden="true"></th>
+            <th>账号</th><th>剩余 / 总额</th><th>已用</th><th>快过期</th><th>来源构成</th><th>积分包</th><th>最近刷新</th><th class="c-acts"></th>
+          </tr></thead>
+          <tbody id="crBody"></tbody>
         </table>
         </div>
       </div>
@@ -965,6 +1046,22 @@ legend { font-size: 11.5px; color: var(--ink-3); font-weight: 700; padding-botto
       <button id="btnTaskAutoAll" class="primary">一键完成可自动任务</button>
       <button id="btnTaskReload">重新查询</button>
       <button id="btnCloseTask">关闭</button>
+    </footer>
+  </div>
+</div>
+
+<!-- 积分明细（单账号） -->
+<div class="veil" id="creditVeil">
+  <div class="dlg crdlg">
+    <header>
+      <h3>积分明细 <span class="hint" id="crWho"></span></h3>
+      <div class="hint" id="crMeta"></div>
+    </header>
+    <div class="body" id="crDlgBody"></div>
+    <footer>
+      <span class="grow"></span>
+      <button id="btnCrLive">从上游刷新</button>
+      <button id="btnCloseCredit">关闭</button>
     </footer>
   </div>
 </div>

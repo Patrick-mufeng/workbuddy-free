@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/linguo2625469/workbuddy2api-panel/internal/auth"
+	"github.com/linguo2625469/workbuddy2api-panel/internal/credit"
 )
 
 type CoolKind int
@@ -66,6 +67,13 @@ type Status struct {
 	Until         time.Time `json:"until,omitempty"`
 	Reason        string    `json:"reason,omitempty"`
 	SoftStreak    int       `json:"soft_streak,omitempty"` // 连续软冷却次数（指数退避指数，见 entry.softStreak）
+
+	// CreditsExpiring 快过期积分：Credits 中本期截止落在 expiring_soon 窗口内的部分
+	// （0 = 无，或未启用分桶）。CreditsUpdated 最近一次余额刷新时刻（零值 = 本次进程
+	// 尚未刷新过，此时逐包明细也为空，见 Pool.CreditDetail）。
+	CreditsExpiring int64     `json:"credits_expiring,omitempty"`
+	CreditsUpdated  time.Time `json:"credits_updated_at,omitempty"`
+
 	// RateLimitedModels 当前仍在限额的模型列表（issue #36 限额台账）。
 	// 仅「带解析时间 6004」触发的模型级独立冷却（modelCooldowns 未到期条目）时非空，
 	// 每模型一行；运维据此看到"账号 A 的模型 X 还在限额中，预计 Z 时间恢复"。到期即消失（零回归）。
@@ -128,6 +136,12 @@ type entry struct {
 	disabled        bool
 	reason          string
 	lastUsed        time.Time // 最近被选中时刻（防并发撞号）
+	// creditDetail / creditsAt 最近一次余额刷新的展示侧明细（逐包 + 上游汇总字段）及其
+	// 刷新时刻，面板「积分明细」用。运行态、不持久化：重启后到首次刷新之间为空，面板
+	// 提示待刷新（credits/creditsTotal 仍由 state.json 恢复）。与 creditsExpiring 同属
+	// 派生明细，只经 RefreshCredits 与总量一起写入（见 credits.go）。
+	creditDetail *credit.Detail
+	creditsAt    time.Time
 	// usedSeq 单调递增的选中序号：每次被 pick 选中时取 p.pickSeq 自增值。
 	// Windows 等平台 time.Now() 精度有限（~0.5ms），高并发/快速连续选号时多个
 	// 账号 lastUsed 完全相等，基于 wall-clock 的 LRU/防惊群判定失效。

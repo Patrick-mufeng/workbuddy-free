@@ -268,9 +268,9 @@ func (p *Panel) loginPoll(w http.ResponseWriter, r *http.Request) {
 			checkinMsg = err.Error()
 		}
 	}
-	if rm, tt, err := p.cfg.Upstream.UserResource(a); err == nil {
-		remain, total = rm, tt
-		p.cfg.Pool.ReenableIfCredits(acct.UID, rm, tt)
+	if sum, err := p.cfg.Upstream.UserResourceSummary(a, p.expiringSoon()); err == nil {
+		remain, total = sum.Remain, sum.Total
+		p.cfg.Pool.RefreshCredits(acct.UID, sum, true)
 	}
 
 	p.loginMu.Lock()

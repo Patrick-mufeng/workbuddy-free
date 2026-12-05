@@ -53,14 +53,14 @@ func (p *Pool) disableLocked(e *entry, reason string) {
 }
 
 // reviveCoolingLocked 只清冷却域（until/coolKind/reason/softStreak/modelCooldowns）
-// 并更新 credits/creditsTotal，不动熔断器（fails/retryCount/breakerUntil）。签到解冻走这里：
+// 并更新 credits/creditsTotal（同时作废派生明细，见 setCreditsLocked），不动熔断器
+// （fails/retryCount/breakerUntil）。签到解冻走这里：
 // 签到成功只证明余额恢复与 billing 通道健康，不证明 chat 通道健康，熔断（连续 5xx
 // 信号）不应被签到覆盖。
 // softStreak 属冷却域（与 until/coolKind 同域），随冷却一并清零——与「解冻只清冷却
 // 不清熔断」的既有语义一致；硬冷却（CoolHard）本就不参与 streak，这里清的是
 // 历史软冷却累积。调用方必须已持有 p.mu。
 func (p *Pool) reviveCoolingLocked(e *entry, credits, total int64) {
-	e.credits = credits
-	e.creditsTotal = total
+	e.setCreditsLocked(credits, total)
 	e.clearCoolingLocked()
 }

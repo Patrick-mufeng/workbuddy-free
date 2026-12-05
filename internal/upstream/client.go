@@ -1095,79 +1095,10 @@ func mergeModelCapabilities(base []ModelInfo, overlay map[string]ModelInfo) []Mo
 // UserResource 查询账号积分余额与总额度（所有套餐聚合）。remain 负值钳 0；
 // total 取与 remain 同源的额度字段（CycleCapacitySize 优先，无周期额度退
 // CapacitySize），上游缺 size 的套餐按 remain 兜底，保证百分比不超 100%。
+// 只要这两个数的调用走这里；要快过架子集或逐包明细走 UserResourceSummary（resource.go）。
 func (c *Client) UserResource(a *auth.Auth) (remain, total int64, err error) {
-	remain, total, _, err = c.UserResourceDetailed(a, 0)
-	return remain, total, err
-}
-
-// packageEndLayout 上游套餐到期时间的墙钟格式（UTC+8，与 softRateResetLoc 同口径）。
-const packageEndLayout = "2006-01-02 15:04:05"
-
-// UserResourceDetailed 在 UserResource 基础上额外返回「快过期」积分子集：
-// soon > 0 且套餐 PackageEndTime 解析成功且到期时刻 ≤ now+soon 的余额计入 expiring
-// （pool 据此优先消耗，避免官方活动赠送的奖励积分到期作废）；soon ≤ 0 时 expiring
-// 恒 0（禁用分桶，行为与引入前一致）。expiring 是 remain 的一部分。
-func (c *Client) UserResourceDetailed(a *auth.Auth, soon time.Duration) (remain, total, expiring int64, err error) {
-	now := time.Now()
-	body := map[string]any{
-		"PageNumber":               1,
-		"PageSize":                 100,
-		"ProductCode":              "p_tcaca",
-		"Status":                   []int{0, 3},
-		"PackageEndTimeRangeBegin": now.Format(packageEndLayout),
-		"PackageEndTimeRangeEnd":   now.Add(365 * 101 * 24 * time.Hour).Format(packageEndLayout),
-	}
-	data, err := c.billingMeterJSON(a, c.billingMeterPaths(a), http.MethodPost, body)
-	if err != nil {
-		return 0, 0, 0, err
-	}
-	var resp struct {
-		Response struct {
-			Data struct {
-				Accounts []struct {
-					PackageName         string `json:"PackageName"`
-					PackageEndTime      string `json:"PackageEndTime"` // "2006-01-02 15:04:05"，缺省/空 = 无到期
-					CapacitySize        int64  `json:"CapacitySize"`
-					CapacityRemain      int64  `json:"CapacityRemain"`
-					CapacityUsed        int64  `json:"CapacityUsed"`
-					CycleCapacitySize   int64  `json:"CycleCapacitySize"`
-					CycleCapacityRemain int64  `json:"CycleCapacityRemain"`
-					CycleCapacityUsed   int64  `json:"CycleCapacityUsed"`
-				} `json:"Accounts"`
-			} `json:"Data"`
-		} `json:"Response"`
-	}
-	if err := json.Unmarshal(data, &resp); err != nil {
-		return 0, 0, 0, fmt.Errorf("resource parse: %w", err)
-	}
-	for _, acct := range resp.Response.Data.Accounts {
-		var r, size int64
-		switch {
-		case acct.CycleCapacitySize > 0:
-			r, size = acct.CycleCapacityRemain, acct.CycleCapacitySize
-		case acct.CycleCapacityRemain > 0 || acct.CycleCapacityUsed > 0:
-			r, size = acct.CycleCapacityRemain, acct.CycleCapacitySize
-		default:
-			r, size = acct.CapacityRemain, acct.CapacitySize
-		}
-		if r < 0 {
-			r = 0
-		}
-		if size < r {
-			size = r
-		}
-		remain += r
-		total += size
-		// 分桶：仅 soon>0 且能解析出有效到期时间、且确实在窗口内 → expiring。
-		if soon > 0 && r > 0 && acct.PackageEndTime != "" {
-			if end, perr := time.ParseInLocation(packageEndLayout, acct.PackageEndTime, softRateResetLoc); perr == nil {
-				if !end.After(now.Add(soon)) {
-					expiring += r
-				}
-			}
-		}
-	}
-	return remain, total, expiring, nil
+	s, err := c.UserResourceSummary(a, 0)
+	return s.Remain, s.Total, err
 }
 
 // DailyCheckin 执行每日签到。已签到（业务 code 非 0）也返回错误，调用方按 msg 区分。

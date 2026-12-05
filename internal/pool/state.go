@@ -98,6 +98,9 @@ func (p *Pool) Revive(uid string) bool {
 // softStreak 属**冷却域**（与 until/coolKind 同域），故随冷却一并清零——与"解冻只清冷却
 // 不清熔断"的既有 C5 语义一致；硬冷却（CoolHard）本就不参与 streak，这里清的是历史软冷却累积。
 // 调用方必须已持有 p.mu。
+//
+// 只写总量，此前刷新得到的派生明细随之作废；要连同逐包明细一起写入走 RefreshCredits
+// （revive=true 即本方法的解冻语义）。
 func (p *Pool) ReenableIfCredits(uid string, remain, total int64) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -105,8 +108,7 @@ func (p *Pool) ReenableIfCredits(uid string, remain, total int64) {
 		if remain > 0 && !e.disabled {
 			p.reviveCoolingLocked(e, remain, total)
 		} else {
-			e.credits = remain
-			e.creditsTotal = total
+			e.setCreditsLocked(remain, total)
 		}
 		p.dirty.Store(true)
 	}
@@ -395,6 +397,8 @@ func (p *Pool) statusOf(uid string, e *entry) Status {
 		Nickname:          e.a.Nickname,
 		Credits:           e.credits,
 		CreditsTotal:      e.creditsTotal,
+		CreditsExpiring:   e.creditsExpiring,
+		CreditsUpdated:    e.creditsAt,
 		Cooling:           now.Before(e.until) || now.Before(e.breakerUntil),
 		Reason:            e.reason,
 		Disabled:          e.disabled,

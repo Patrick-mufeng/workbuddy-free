@@ -148,6 +148,7 @@ func (p *Panel) routes() {
 	p.mux.HandleFunc("POST /panel/api/accounts/{uid}/disable", p.withAuth(p.accountDisable))
 	p.mux.HandleFunc("POST /panel/api/accounts/{uid}/checkin", p.withAuth(p.accountCheckin))
 	p.mux.HandleFunc("POST /panel/api/accounts/{uid}/balance", p.withAuth(p.accountBalance))
+	p.mux.HandleFunc("GET /panel/api/accounts/{uid}/credits", p.withAuth(p.accountCredits))
 	p.mux.HandleFunc("POST /panel/api/accounts/{uid}/remove", p.withAuth(p.accountRemove))
 	p.mux.HandleFunc("GET /panel/api/accounts/{uid}/tasks", p.withAuth(p.accountTasks))
 	p.mux.HandleFunc("POST /panel/api/accounts/{uid}/tasks/accept", p.withAuth(p.accountTaskAccept))
@@ -163,6 +164,7 @@ func (p *Panel) routes() {
 	p.mux.HandleFunc("POST /panel/api/activity_all", p.withAuth(p.activityAll))
 	p.mux.HandleFunc("POST /panel/api/keepalive_all", p.withAuth(p.keepaliveAll))
 	p.mux.HandleFunc("POST /panel/api/balance_all", p.withAuth(p.balanceAll))
+	p.mux.HandleFunc("GET /panel/api/credits", p.withAuth(p.creditsList))
 	p.mux.HandleFunc("GET /panel/api/config", p.withAuth(p.getConfig))
 	p.mux.HandleFunc("POST /panel/api/config", p.withAuth(p.saveConfig))
 }
@@ -218,6 +220,8 @@ func (p *Panel) overview(w http.ResponseWriter, r *http.Request) {
 		"disabled":        disabled,
 		"in_flight_full":  inFlightFull,
 		"accounts":        p.cfg.Pool.List(),
+		// 快过期积分窗口（分钟，0 = 未启用）：前端据此标注账号表的「N 天内到期」。
+		"expiring_soon_minutes": p.expiringSoonMinutes(),
 		// 面板地址：本机视角是 127.0.0.1，其它设备视角是局域网 IP。
 		// 前端「复制访问地址」用它，用户不必自己找 IP。
 		"panel_url": accessURL(r),
@@ -307,20 +311,20 @@ func (p *Panel) accountCheckin(w http.ResponseWriter, r *http.Request) {
 	if checkinMsg != "" {
 		resp["checkin_message"] = checkinMsg
 	}
-	remain, total, err := p.cfg.Upstream.UserResource(a)
+	sum, err := p.cfg.Upstream.UserResourceSummary(a, p.expiringSoon())
 	if err != nil {
 		resp["balance_error"] = err.Error()
 		writeJSON(w, http.StatusOK, resp)
 		return
 	}
-	p.cfg.Pool.ReenableIfCredits(uid, remain, total)
-	resp["credits"] = remain
-	resp["credits_total"] = total
-	log.Printf("panel: checkin uid=%s msg=%q credits=%d/%d", uid, checkinMsg, remain, total)
+	p.cfg.Pool.RefreshCredits(uid, sum, true)
+	p.putCreditDetail(resp, uid)
+	log.Printf("panel: checkin uid=%s msg=%q credits=%d/%d", uid, checkinMsg, sum.Remain, sum.Total)
 	writeJSON(w, http.StatusOK, resp)
 }
 
-// accountBalance 单号余额刷新：UserResource → SetCredits（不触碰冷却状态）。
+// accountBalance 单号余额刷新：向上游重查 → RefreshCredits（不触碰冷却状态）。响应带
+// 逐包明细（含原始字段），面板「积分明细」弹层直接用返回值重绘。
 func (p *Panel) accountBalance(w http.ResponseWriter, r *http.Request) {
 	uid := r.PathValue("uid")
 	a := p.cfg.Pool.AuthByUID(uid)
@@ -328,13 +332,25 @@ func (p *Panel) accountBalance(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "account not found")
 		return
 	}
-	remain, total, err := p.cfg.Upstream.UserResource(a)
+	sum, err := p.cfg.Upstream.UserResourceSummary(a, p.expiringSoon())
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, "user resource: "+err.Error())
 		return
 	}
-	p.cfg.Pool.SetCredits(uid, remain, total)
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "credits": remain, "credits_total": total})
+	p.cfg.Pool.RefreshCredits(uid, sum, false)
+	resp := map[string]any{"ok": true}
+	p.putCreditDetail(resp, uid)
+	log.Printf("panel: balance uid=%s credits=%d/%d packages=%d", uid, sum.Remain, sum.Total, len(sum.Packages))
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// putCreditDetail 把账号当前的积分总量/快过期/逐包明细（含原始字段）并入 resp。
+func (p *Panel) putCreditDetail(resp map[string]any, uid string) {
+	st, _ := p.cfg.Pool.Status(uid)
+	snap, has := p.cfg.Pool.CreditDetail(uid)
+	for k, v := range p.creditPayload(st, snap, has, true) {
+		resp[k] = v
+	}
 }
 
 // accountRemove 移除账号：先出池（立即落盘 state），再删 auth 文件。
