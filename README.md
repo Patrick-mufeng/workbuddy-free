@@ -5,7 +5,7 @@
 <h1 align="center">workbuddy-free</h1>
 
 <p align="center">
-  <b>把腾讯 WorkBuddy 账号变成 OpenAI 兼容 API 的多账号网关 · 自带 Web 管理面板</b>
+  <b>把 WorkBuddy 账号变成 OpenAI 兼容 API 的多账号网关 · 自带 Web 管理面板</b>
 </p>
 
 <p align="center">
@@ -13,7 +13,7 @@
   <img alt="Go" src="https://img.shields.io/badge/Go-1.22.5-00ADD8?logo=go&logoColor=white&style=flat-square">
   <img alt="API" src="https://img.shields.io/badge/API-OpenAI_Compatible-412991?style=flat-square">
   <img alt="Deploy" src="https://img.shields.io/badge/Deploy-Single_Binary%20%7C%20Docker-2496ED?style=flat-square">
-  <img alt="Transport" src="https://img.shields.io/badge/Transport-SSE%20%2F%20Streaming-0DBD8B?style=flat-square">
+  <img alt="Panel" src="https://img.shields.io/badge/Panel-Web%20Console-0F766E?style=flat-square">
   <img alt="License" src="https://img.shields.io/badge/License-MIT-3DA639?style=flat-square">
 </p>
 
@@ -22,28 +22,30 @@
   &nbsp;·&nbsp;
   <a href="#快速开始">快速开始</a>
   &nbsp;·&nbsp;
-  <a href="#接入其他-agent">接入其他 Agent</a>
+  <a href="#接入客户端">接入客户端</a>
   &nbsp;·&nbsp;
   <a href="#界面预览">界面预览</a>
+  &nbsp;·&nbsp;
+  <a href="#配置说明">配置说明</a>
 </p>
 
 <p align="center">
-  <img src="assets/screenshots/01-accounts-dark.png" alt="账号池" width="900">
+  <img src="assets/screenshots/01-accounts-light.png" alt="账号池" width="900">
 </p>
 
 ---
 
 ## 这是什么
 
-`workbuddy-free` 是一个自托管的 **OpenAI 兼容反向代理网关**，把腾讯 WorkBuddy（`copilot.tencent.com`）账号包装成标准的 `/v1/chat/completions` 服务，并配一套内嵌的 Web 运维面板。
+`workbuddy-free` 是一个自托管的 **OpenAI 兼容反向代理网关**：把腾讯 WorkBuddy（`copilot.tencent.com`）账号包装成标准的 `/v1/chat/completions` 服务，并配一套内嵌的 Web 管理面板。
 
-官方不提供 OpenAI 形态的开放 API。本项目通过 **OAuth 设备授权**获取账号凭证，在网关侧完成 token 自动刷新、账号池调度与流量治理，对客户端只暴露 OpenAI 接口——**现有 SDK、前端、CLI 工具零改造接入**。
+官方没有提供 OpenAI 形态的开放 API。本项目通过 **OAuth 设备授权**获取账号凭证，在网关侧完成 token 自动刷新、账号池调度与流量治理，对客户端只暴露 OpenAI 接口——**现有 SDK、前端、CLI 工具零改造接入**。
 
 面向**个人多账号**场景：多账号共享、单号故障自动换号、冷却与熔断防止雪崩、会话粘性保证多轮上下文不跳号。
 
-> ⚠️ **合规须知**：本项目是**非官方**网关，使用 WorkBuddy 账号作为上游，**仅限本人授权账号、本机 / 私有环境测试**。详细边界见[安全与合规](#安全与合规)。
+> ⚠️ **合规须知**：本项目是**非官方**工具，仅限**本人授权账号、本机 / 私有环境**使用。详见[安全与合规](#安全与合规)。
 
-## 核心能力
+## 功能一览
 
 | 能力 | 说明 |
 |---|---|
@@ -51,91 +53,71 @@
 | 🔄 **多账号池** | 三因子加权随机选号（积分占比 ×10 + 闲置补偿 + 成功率 ×3），Top-5 候选 + 防惊群 |
 | 🛡️ **熔断与冷却** | 429 软冷却 600s 起指数退避、404 固定 60s、402 硬冷却至次日 04:00、连续失败熔断、在途租约限流 |
 | 🧲 **会话粘性** | 同一会话尽量绑定同一账号，TTL 滚动续期，失败自动解绑；可镜像 Redis 防重启丢失 |
-| ⏰ **定时任务** | 签到（9/21 点）· 活跃上报（10 点）· 猫猫旅行（9/21 点）· token 保活（22 点）· 夜猫子（23 点），五类独立开关 |
-| 🎯 **成长任务** | 官方成长计划 18 个任务中 **17 个可在面板一键纯 API 完成**，自动推进进度并领奖 |
+| ⏰ **定时任务** | 签到 · 活跃上报 · 猫猫旅行 · token 保活 · 夜猫子 · 后台余额刷新，各有独立开关与时点 |
+| 🎯 **任务中心** | 一键扫描全部账号的成长任务，按「可自动 / 待领奖 / 需人工 / 已过期」分组，排成队列批量执行；等级任务只读展示 |
 | ⚡ **流式 + 非流式** | 出站强制 `stream:true`；SSE 帧按规范白名单重建；非流式由本地聚合为单响应 |
 | 🧠 **推理模型兼容** | DeepSeek 思维链注入、`reasoning_content` 多轮回填、思考档位自动降级 |
-| 💬 **系统提示词体系** | 网关自有提示词替换客户端 system（`custom` 模式），从源头消灭 system 来源的内容误报 |
-| 🗑️ **指纹脱敏** | 出站请求体黑名单指纹字段清洗，与提示词体系两层叠加 |
-| 📊 **可观测** | 每请求一行表格日志（TTFB / token 速率 / uid）；`/healthz` 带 `service` 身份标识可接负载均衡探活 |
+| 🧹 **提示词与指纹脱敏** | 可选的网关自有提示词替换客户端 system（`custom` 模式），出站请求体黑名单指纹字段清洗 |
+| 🪙 **积分明细** | 按来源汇总、到期分布、逐包明细与全部原始字段；账号表标注「N 天内到期」，快过期积分优先消耗 |
 | 📈 **用量统计** | token 按自然日 / 模型 / 账号 / 小时聚合，面板出趋势图与排行；窗口可配、可整体关闭 |
-| 🪙 **积分明细** | 上游按包返回的积分明细完整透出：按来源汇总、到期分布、逐包明细与全部原始字段；账号表标注「N 天内到期」 |
+| 🖥️ **Web 面板** | 账号池、积分明细、用量统计、任务中心、模型与档位、配置、运行日志七个视图；明暗主题；API 地址一键复制 |
 | 💾 **状态持久化** | 池状态本地原子落盘 + Upstash Redis 异步镜像（可选），重启择新恢复 |
 
 ## 界面预览
 
+面板以桌面为主（按 1920×1080 设计），右上角可切换明暗主题，默认浅色。
+
 ### 账号池
 
-统计条 + 账号表：状态标签（可用 / 限流冷却 / 积分冷却 / 熔断 / 已禁用）、积分量条、成功失败计数、在途数、单号操作与批量任务。
+顶部是账号总数、可用、冷却中、已禁用和积分剩余五张概览卡，下面是账号表：状态标签、积分量条（含「N 天内到期」标注）、成功 / 失败计数、在途数、用量与单号操作。
 
-<img src="assets/screenshots/01-accounts-dark.png" alt="账号池" width="900">
+<img src="assets/screenshots/01-accounts-light.png" alt="账号池（浅色）" width="900">
+
+深色主题：
+
+<img src="assets/screenshots/02-accounts-dark.png" alt="账号池（深色）" width="900">
+
+### 积分明细
+
+各账号积分横向对比：剩余 / 总额、已用、快过期、来源构成与积分包数；顶部另有到期分布环。点任意一行进入单号明细。
+
+<img src="assets/screenshots/03-credits-light.png" alt="积分明细" width="900">
+
+单号明细弹层：概览 → 按来源 → 到期分布 → 逐包明细（每行可展开全部原始字段）。
+
+<img src="assets/screenshots/04-credit-detail-light.png" alt="积分明细弹层" width="900">
 
 ### 用量统计
 
-按自然日（CST）聚合每次请求的 token 用量。顶部是**自统计启用起**的累计（与下方时间序列同一个聚合器，所以上下永远自洽，且不随保留窗口缩减），下方是**区间口径**（今日 / 近 7 天 / 近 30 天）的观测条、消费节律图与模型 / 账号排行。数量级一律用中文单位（万 / 亿 / 万亿）。
+按自然日（CST）聚合每次请求的 token 用量：区间口径的 KPI、消费节律图（柱高是 token 用量、折线是请求次数），以及模型 / 账号排行。
 
-消费节律图一根柱一天（今日视图按小时），柱高是 token 用量、柱下一行细条是请求次数——同一时间轴上的两个变量，一眼能看出用量是"少数大请求"还是"大量小请求"堆出来的。悬停或键盘聚焦某根柱，右上角读数槽给出该点明细。排行表的占比条与账号表的积分量条同一套纹理。
-
-<img src="assets/screenshots/08-stats-dark.png" alt="用量统计" width="900">
-
-统计按天聚合后落盘（默认 `data/stats.json`，保留 30 天，可在配置页调整或整体关闭），内存与文件体积随"保留天数 × 模型数"有界，不会像请求日志那样无界增长；头条的累计总账单独记一份、不随窗口淘汰，窗口滚掉的老日子仍计在里面。
-
-头条脚注里的**账号历史总账**取自池内各账号的长期累加，从账号第一次请求起就在涨，**早于本功能存在**——它只有总数、没有按日明细，无法回填到时间轴上，因此只作参照列出，不是头条口径。
+<img src="assets/screenshots/05-stats-dark.png" alt="用量统计" width="900">
 
 ### 模型与档位
 
-实时查询上游：每个模型的积分倍率、默认思考档、支持的档位、上下文长度与最大输出。
+每个模型的积分倍率、默认思考档、支持的档位、上下文长度与最大输出；第一列就是接入客户端时要填的模型名。
 
-<img src="assets/screenshots/02-models-dark.png" alt="模型与档位" width="900">
+<img src="assets/screenshots/06-models-light.png" alt="模型与档位" width="900">
 
 ### 任务中心
 
-全账号任务扫描 + 执行队列（账号内串行、账号间可选并发），执行进度实时回填；开学季活动独立状态卡。
+「扫描待办」拉取所有账号未完成的成长任务并分组，可执行的排进队列，「执行全部待办」按账号串行、账号间可选并发 1–3；右侧「等级任务」只读展示。
 
-<img src="assets/screenshots/03-tasks-dark.png" alt="任务中心" width="900">
+<img src="assets/screenshots/07-tasks-light.png" alt="任务中心" width="900">
 
-### 配置（浅色主题）
+### 配置
 
-在线编辑 `config.json`，涉及运行期的字段**保存即生效**；面板支持明暗两套主题，首次访问跟随系统偏好。
+在线编辑 `config.json`。服务卡里直接给出 **API 地址**（本机 / 局域网两行），点「复制」即可拿到客户端要填的 Base URL。
 
-<img src="assets/screenshots/05-config-light.png" alt="配置（浅色）" width="900">
+<img src="assets/screenshots/08-config-light.png" alt="配置" width="900">
 
 ### 运行日志
 
-按「任务 / 对话 / 系统」分频道筛选；对话频道是请求级日志，每条一行带 TTFB 与 token 速率：
+服务日志 + 请求级表格日志，按「任务 / 对话 / 系统」分频道筛选。
 
-<img src="assets/screenshots/06-logs-dark.png" alt="运行日志" width="900">
+<img src="assets/screenshots/10-logs-light.png" alt="运行日志" width="900">
 
-### 手机端
-
-面板是**手机优先的响应式前端**，同一套 HTML 在两种形态间自适应：
-
-| 视口 | 布局 |
-|---|---|
-| 手机（< 620px） | 顶部状态条 + **底部标签栏**（拇指可达），账号用**卡片**（一屏读完一个账号，无需横向滚动），观测条 2 列 |
-| 平板（620–980px） | 卡片双列，观测条 3 列 |
-| 桌面（≥ 980px） | **左侧栏**导航，卡片 2–3 列自适应网格，观测条一行 6 格 |
-
-配套的安卓 App（[`android/`](android/README.md)）把网关直接跑在手机上：内置前台服务常驻、开机自启、WebView 承载面板，**手机本体即服务器**，局域网内其它设备打开 `http://<手机IP>:3012` 即可操作同一套面板。
-
-**直接下载安装**：[`android/dist/workbuddy-gateway-1.0.0-arm64.apk`](android/dist/)（约 8 MB，arm64-v8a）
-
-```bash
-adb install -r android/dist/workbuddy-gateway-1.0.0-arm64.apk
-# 或把 APK 传到手机点击安装（需允许「安装未知来源应用」）
-```
-
-从源码构建见 [`android/README.md`](android/README.md)。
-
-## 从其它设备访问
-
-网关默认监听 `0.0.0.0`，局域网内其它设备可直接接入：
-
-- **管理面板**：浏览器打开 `http://<网关IP>:3012` —— 根路径会**自动跳转**到 `/panel/`，不用记后缀；输入 `api_key` 进入，功能与在网关机器上操作完全一致（查看账号、签到、添加账号、看统计、改配置）。
-- **OpenAI 接口**：Base URL 填 `http://<网关IP>:3012/v1`。
-- 面板左上角有「**复制访问地址**」按钮，一键拿到当前地址；`GET /panel/api/overview` 的 `panel_url` 字段也返回它（按请求视角推导：本机访问给 `127.0.0.1`，其它设备访问给局域网 IP）。
-
-> ⚠️ **安全**：网关是明文 HTTP，端口对同网段完全开放。**务必设置 `api_key`**（首次启动已随机生成）；接入公共 Wi-Fi 时尤其注意。
+> 截图取自真实运行实例，账号昵称、UID、局域网地址等已打码。
 
 ## 快速开始
 
@@ -144,8 +126,8 @@ adb install -r android/dist/workbuddy-gateway-1.0.0-arm64.apk
 - **单文件二进制**（推荐）：Windows / macOS / Linux 直接下载运行，**无需 Docker、无需 Go**
 - **Docker + Docker Compose**（服务端部署，镜像内已含低权限用户与全部工具脚本），**或**
 - 从源码构建：宿主机 Go ≥ 1.22
-- **安卓 App**（可选）：把网关跑在手机上，[**下载 APK**](android/dist/) 或见 [`android/README.md`](android/README.md)（自行构建需 Go + Android NDK r28+ + JDK 17）
-- 一个或多个已注册的 WorkBuddy 账号
+- **安卓 App**（可选）：把网关跑在手机上，见[安卓 App](#安卓-app)
+- 一个或多个你自己的 WorkBuddy 账号
 
 ### 方式一：下载预编译二进制（最省事）
 
@@ -217,7 +199,7 @@ docker compose down        # 停止并移除容器（数据在 ./auths 与 ./dat
 ```bash
 go build ./...                     # 编译检查
 go vet ./...                       # 静态检查
-go test ./...                      # 完整测试套件
+go test ./...                      # 测试套件
 go run ./cmd/server -config config.json
 ```
 
@@ -243,22 +225,13 @@ CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o wb
 
 构建产物为**单文件自包含**（前端资源已 embed 进二进制），拷到任意机器即可运行，只需保证 `auths/`（凭证）与 `data/`（状态）目录可写。
 
-仓库自带两个 Windows 辅助脚本（含本机路径，已被 `.gitignore` 排除）：
-
-| 脚本 | 作用 |
-|---|---|
-| `start-gateway.bat` | 双击启动：后台常驻、自动健康检查、日志落 `data/wb2api.log` |
-| `stop-gateway.bat` | 双击停止 |
-
 ### 添加账号
 
 **方式 A：Web 面板（推荐，各平台通用）**
 
-打开 `http://127.0.0.1:3012/panel/`，点右上角「**添加账号**」：面板展示授权链接 → 浏览器完成登录 → 自动检测并落盘凭证 → **热加载进池（无需重启）**，顺带完成首次签到。支持国内版（CN）与国际版（Global）两种账号。
+打开 `http://127.0.0.1:3012/panel/`，点右上角「**添加账号**」：选国内版（CN）或国际版（Global）→ 面板给出授权链接 → 浏览器完成登录 → 网关自动检测并落盘凭证 → **热加载进池（无需重启）**，国内版账号顺带完成首次签到。
 
-<img src="assets/screenshots/07-add-account-dark.png" alt="添加账号" width="820">
-
-> **凭证文件名的约定**：落盘文件是 `auths/workbuddy-<uid>.json`。这个前缀是对接上游的固定约定，**不要改名**，改了网关会读不到账号。
+<img src="assets/screenshots/09-add-account-light.png" alt="添加账号" width="820">
 
 **方式 B：命令行脚本（仅 Linux / macOS，依赖 bash + python3）**
 
@@ -268,6 +241,8 @@ CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o wb
 ```
 
 > Windows 用户请用方式 A（或 WSL）。
+>
+> **凭证文件名的约定**：落盘文件是 `auths/workbuddy-<uid>.json`，这个前缀是网关识别账号的固定约定，**不要改名**。
 
 ### 验证
 
@@ -292,10 +267,10 @@ curl -s http://localhost:3012/v1/chat/completions \
 ```
 
 > **模型名带域前缀**：`cn:<模型名>` 路由到国内版账号，`global:<模型名>` 路由到国际版账号。
-> 不带前缀的裸名默认按 `cn` 处理。两个域的模型清单不重叠，填错域会被上游拒绝。
+> 不带前缀的裸名默认按 `cn` 处理。两个域的模型清单不重叠，填错域会被拒绝。
 > 用 `/v1/models` 取完整清单。
 
-## 接入其他 Agent
+## 接入客户端
 
 网关对客户端只暴露标准 OpenAI 接口，因此**任何支持 OpenAI 协议的客户端都能直接接入**，无需改造。
 
@@ -303,17 +278,13 @@ curl -s http://localhost:3012/v1/chat/completions \
 
 | 要素 | 填什么 | 从哪拿 |
 |---|---|---|
-| **接口地址** | `http://<网关地址>:3012/v1` | 网关所在机器 IP，本机即 `127.0.0.1` |
-| **API 密钥** | `sk-...` | 面板「配置」页的 **API 密钥** 字段，或 `config.json` 的 `api_key` |
-| **模型名** | `cn:glm-5.2` 等 | 面板「模型与档位」页第一列，或 `GET /v1/models` |
+| **接口地址** | `http://<网关地址>:3012/v1` | 配置页「服务」卡的 **API 地址**，点「复制」即可 |
+| **API 密钥** | `sk-...` | 配置页的 **API 密钥** 字段（默认掩码，点「显示」可明文查看），或 `config.json` 的 `api_key` |
+| **模型名** | `cn:glm-5.2` 等 | 「模型与档位」页第一列，或 `GET /v1/models` |
 
-面板「配置」页的 **API 密钥**（默认掩码，点右侧「显示」可明文查看）：
+<img src="assets/screenshots/08-config-light.png" alt="配置页 - API 地址与 API 密钥" width="820">
 
-<img src="assets/screenshots/05-config-light.png" alt="配置页 - API 密钥位置" width="820">
-
-面板「模型与档位」页第一列就是可用的模型名：
-
-<img src="assets/screenshots/02-models-dark.png" alt="模型与档位 - 模型名列表" width="820">
+<img src="assets/screenshots/06-models-light.png" alt="模型与档位 - 模型名列表" width="820">
 
 ### 填写方式
 
@@ -380,11 +351,7 @@ curl -s http://127.0.0.1:3012/v1/chat/completions \
 
 返回标准 OpenAI 格式 JSON（含 `choices[0].message.content`）即网关正常。
 
-**第二步**：在客户端发一条消息，再看面板「运行日志」有没有新增请求行、状态码是否为 200：
-
-```text
-| #205 | 14:14:44 | deepseek-v4 | stream | 200 | uid=········ | TTFB=3428ms | tok=104 | 27.2tok/s | total=3.8s |
-```
+**第二步**：在客户端发一条消息，再看面板「运行日志」有没有新增请求行、状态码是否为 200。
 
 > **高效排查技巧**：在客户端发请求后——
 > - **日志没有新增行** → 请求根本没到网关，问题在网络或地址（注意客户端是否跑在 WSL / Docker / 另一台机器里，那样 `127.0.0.1` 指向的不是宿主机）
@@ -397,14 +364,24 @@ curl -s http://127.0.0.1:3012/v1/chat/completions \
 | `404` | Base URL 少了 `/v1`，客户端又自己补一次，变成 `/v1/v1/...` | Base URL 填 `http://<host>:3012/v1` |
 | `404` | 用了 Anthropic 协议（`/v1/messages`） | Claude Code 不支持直连，需 OpenAI→Anthropic 转换代理 |
 | `404` | 用了 Responses 协议（`/v1/responses`） | Codex 需把 `wire_api` 设为 `chat` |
-| `401` | API 密钥不对 | 从面板「配置」页或 `config.json` 重新复制 |
+| `401` | API 密钥不对 | 从配置页或 `config.json` 重新复制 |
 | 模型不可用 | 模型名不属于该域 | 加对 `cn:` / `global:` 前缀 |
 | 连不上 | 客户端在 WSL / 容器 / 另一台机器 | `127.0.0.1` 换成网关机器的局域网 IP |
-| `413` | 请求体超过 8 MB（多图 / 超长上下文） | 调大 `server.max_body_mb` |
+| `413` | 请求体超过上限（多图 / 超长上下文，默认 8 MB） | 调大 `server.max_body_mb` |
+
+## 从其它设备访问
+
+网关默认监听 `0.0.0.0:3012`，局域网内其它设备可直接接入：
+
+- **管理面板**：浏览器打开 `http://<网关IP>:3012`——根路径会**自动跳转**到 `/panel/`；输入 `api_key` 进入，功能与在网关机器上操作完全一致。
+- **OpenAI 接口**：Base URL 填 `http://<网关IP>:3012/v1`。
+- 配置页的 **API 地址**给出两行：**本机**（`127.0.0.1`，给网关所在设备上的客户端）和**局域网**（给同一网络里的手机、电脑）。局域网地址由网关按「请求方的 Host，否则本机出口 IP」推导；监听地址明确绑在 `127.0.0.1` 时不显示这一行。
+
+> ⚠️ **安全**：网关是明文 HTTP，端口对同网段完全开放。**务必设置 `api_key`**（首次启动已随机生成）；接入公共 Wi-Fi 时尤其注意。
 
 ## 配置说明
 
-**`config.example.json` 是配置项最完整的参考**：每个字段、默认值与结构都能在其中找到，示例值一律是 `test_key` 之类占位符，**不含任何真实密钥**。
+**[`config.example.json`](config.example.json) 是配置项最完整的参考**：每个字段、默认值与结构都能在其中找到，示例值一律是 `test_key` 之类占位符，**不含任何真实密钥**。
 
 ### 字段速查
 
@@ -417,33 +394,29 @@ curl -s http://127.0.0.1:3012/v1/chat/completions \
 | `server.max_body_mb` | `8` | 聊天请求体大小上限（MB）。超限直接返回 **413 `request_body_too_large`** |
 | `cooldown.soft_rate` | `600s` | 软限流冷却基数；同一账号连续触发按 2 倍指数退避 |
 | `cooldown.soft_rate_max` | `2h` | 软冷却指数退避封顶 |
-| `schedule.checkin_hours` | `[9, 21]` | 签到 + 余额查询解冻时点 |
-| `schedule.travel_hours` | `[9, 21]` | 猫猫旅行状态机推进时点 |
-| `schedule.activity_hours` | `[10]` | 对话活跃上报时点 |
-| `schedule.keepalive_hours` | `[22]` | token 保活时点 |
-| `schedule.blackcat_hours` | `[23]` | 夜猫子补足时点（23:00–08:00 计数窗口） |
-| `schedule.*_enabled` | `true` | 五类定时任务各自的总开关 |
-| `upstream.timeout_seconds` | `120` | 短 RPC（刷新 / 签到 / 余额 / 模型列表）总时长上限 |
-| `upstream.header_timeout_seconds` | 回落 `timeout_seconds` | 聊天首字节前（响应头）上限 |
-| `upstream.idle_timeout_seconds` | `300` | 聊天流中空闲上限（活跃续命，静默断流） |
-| `upstream.user_agent` | 空 | 出站 UA 覆盖（影响官网积分记录「使用端」显示） |
-| `features.sanitize_blacklist_fingerprints` | `true` | 出站请求体黑名单指纹脱敏 |
-| `prompt.mode` | `passthrough` | `passthrough` = 透传客户端原始 system；`custom` = 网关自有提示词替换客户端 system |
-| `prompt.file` | 空 | 提示词文件路径；空 = 内置默认；路径非空但不可读 → 启动报错 |
-| `upstash.url` / `upstash.token` | 空 | 空 = 纯内存模式（Noop 降级，功能照常） |
 | `pool.max_in_flight` | `3` | 单账号最大在途请求数（`0` = 不限） |
 | `pool.breaker_threshold` | `3` | 连续失败触发熔断阈值 |
-| `pool.breaker_cooldown` | `30m` | 熔断基础退避时长（封顶 `breaker_cooldown_max`） |
-| `pool.idle_weight_per_hour` | `0.5` | 闲置补偿：每小时未使用 +0.5 权重 |
+| `pool.breaker_cooldown` / `breaker_cooldown_max` | `30m` / `6h` | 熔断退避时长与封顶 |
+| `pool.idle_weight_per_hour` / `idle_weight_max` | `0.5` / `5` | 闲置补偿：每小时未使用增加的权重与上限 |
 | `pool.expiring_soon` | `168h` | 快过期窗口：本期截止落在窗口内的积分算作「快过期」，选号按其占比加成（优先消耗，免得到期作废），面板同步标注；`0` = 关闭 |
-| `session_sticky.enabled` | `true` | 会话粘性路由开关 |
-| `session_sticky.ttl` | `30m` | 会话绑定 TTL（滚动续期） |
+| `session_sticky.enabled` / `ttl` | `true` / `30m` | 会话粘性开关与绑定 TTL（滚动续期） |
+| `schedule.*_hours` / `*_enabled` | 见[定时任务](#定时任务) | 各定时任务的时点与开关 |
+| `schedule.balance_refresh_minutes` | `5` | 后台余额刷新间隔（分钟），决定积分明细的新鲜度 |
+| `upstream.timeout_seconds` | `120` | 短请求（刷新 / 签到 / 余额 / 模型列表）总时长上限 |
+| `upstream.header_timeout_seconds` | `120` | 聊天首字节前（响应头）上限 |
+| `upstream.idle_timeout_seconds` | `300` | 聊天流中空闲上限（活跃续命，静默断流） |
+| `upstream.user_agent` | 空 | 出站 UA 覆盖（影响官网积分记录「使用端」显示） |
+| `prompt.mode` | `passthrough` | `passthrough` = 透传客户端原始 system；`custom` = 网关自有提示词替换客户端 system |
+| `prompt.file` | 空 | 提示词文件路径；空 = 内置默认；路径非空但不可读 → 启动报错 |
+| `features.sanitize_blacklist_fingerprints` | `true` | 出站请求体黑名单指纹脱敏 |
+| `stats.enabled` / `stats.keep_days` / `stats.file` | `true` / `30` / 空 | 用量统计开关、保留天数与落盘路径（空 = 与状态文件同目录） |
+| `upstash.url` / `upstash.token` | 空 | 空 = 纯内存模式（功能照常） |
 
-### 上游超时语义
+### 超时设置
 
 | 字段 | 作用对象 | 默认 | 行为 |
 |---|---|---|---|
-| `timeout_seconds` | 短 RPC（token 刷新 / 签到 / 余额 / 模型列表） | `120` | 总时长硬上限，到期报错走换号 / 熔断 |
+| `timeout_seconds` | 短请求（token 刷新 / 签到 / 余额 / 模型列表） | `120` | 总时长硬上限，到期报错走换号 / 熔断 |
 | `header_timeout_seconds` | 聊天 SSE **首字节前** | `120` | 超时 = 换号重发 |
 | `idle_timeout_seconds` | 聊天 SSE **流中空闲** | `300` | 活跃吐数据续命不掐；静默超时才断流释放租约 |
 
@@ -468,45 +441,7 @@ curl -s http://127.0.0.1:3012/v1/chat/completions \
 **调试**
 `WB2A_DEBUG_CHAT`（仅调试用，未在面板暴露）
 
-## 核心行为语义
-
-### 系统提示词体系
-
-客户端（Claude Code / Codex 等 CLI）会在 system prompt 注入固定模板句，上游内容审核按**逐字精确匹配**误杀合法流量（HTTP 400 + 审核文案）。网关提供两层防护，互不替代：
-
-1. **提示词体系**（解决 **system / developer 来源**的误报）：由 `prompt.mode` 控制
-2. **指纹脱敏**（兜底 **用户 / assistant 消息**里的指纹串）：由 `features.sanitize_blacklist_fingerprints` 控制
-
-| 模式 | 语义 |
-|---|---|
-| `passthrough`（默认） | 透传客户端原始 system，不做改写 |
-| `custom` | 出站前用网关自有提示词**替换**客户端 system / developer 消息；user / assistant / tool 消息逐字不动 |
-
-内置默认提示词约 2KB（`internal/prompt/defaultprompt.md`，嵌入二进制）。`prompt.file` 指向自定义提示词文件即整体替换内置默认。
-
-### 内容拦截误报与降级重试
-
-`passthrough` 模式下请求被上游内容策略拦截（HTTP 400 + `blocked by security policy` / `unapproved channel` / `illegal api invocation` 文案）时，判定为 system 指纹误报：**同请求内**换 Degraded 中性提示词重试一次；第二次仍被拦则走既有错误路径返回客户端。
-
-- 触发降级后持续到**次日 00:00 CST** 重置；降级期内 `passthrough` 请求直达中性提示词
-- 降级状态是**进程内存态**，重启清零
-- 内容问题非账号问题：不罚账号（无冷却 / 熔断 / 计错）
-
-### 错误分类与账号处置
-
-上游错误统一分类（判定优先级：余额耗尽 → session 失效 → 限流文案 → 状态码兜底）：
-
-| 分类 | 触发条件 | 账号处置 | 恢复 |
-|---|---|---|---|
-| 余额不足 | HTTP 402 / body 含余额关键词 | 硬冷却到**次日 04:00** | 签到（9/21 点）余额恢复自动解冻 |
-| 频控 | HTTP 429 / 限流文案 | 软冷却 `soft_rate`（600s 起指数退避，封顶 `soft_rate_max`） | 到期自动恢复 / 成功清零退避 |
-| Session 失效 | body 含 `Offline user session not found` / `12153` | **连续 3 次**才永久禁用 | 人工重新登录或 `ReviveDisabled` 复活 |
-| 上游 404 | HTTP 404 | 软冷却固定 60s | 到期自动恢复 |
-| 服务端错误 | HTTP ≥500 | 喂连续失败计数，达阈值熔断 | 熔断到期 / 成功清零 |
-| 请求体解析失败 | HTTP 400 + `Unmarshal chat params failed` / `11101` | **不罚账号，但仍轮转** | 即时 |
-| 内容拦截 | HTTP 400 + 审核文案 | **不罚账号**，走降级重试 | 即时 |
-
-**熔断器**：所有冷却入口与 5xx 共用唯一连续失败计数器 `fails`；累计达 `breaker_threshold`（默认 3）触发熔断，退避 `breaker_cooldown × 2^retryCount`，封顶 `6h`；成功清零。
+## 工作机制
 
 ### 选号策略
 
@@ -514,6 +449,24 @@ curl -s http://127.0.0.1:3012/v1/chat/completions \
 2. 取 **Top-5** 候选（按三因子权重降序）
 3. 三因子加权随机：`weight = credits 比例 ×10 + idleWeight + successRate ×3`；另有快过期加成 `快过期积分占比 ×8`（窗口见 `pool.expiring_soon`）
 4. 防惊群：跳过 100ms 内刚被选中的账号；全冷却时从非禁用、非余额耗尽的账号中选最早到期者顶班
+
+### 错误分类与账号处置
+
+网关把服务端的错误统一归类，再决定怎么处置账号（判定优先级：余额耗尽 → session 失效 → 限流文案 → 状态码兜底）：
+
+| 分类 | 触发条件 | 账号处置 | 恢复 |
+|---|---|---|---|
+| 余额不足 | HTTP 402 / 余额关键词 | 硬冷却到**次日 04:00** | 签到（9/21 点）余额恢复自动解冻 |
+| 频控 | HTTP 429 / 限流文案 | 软冷却 `soft_rate`（600s 起指数退避，封顶 `soft_rate_max`） | 到期自动恢复 / 成功清零退避 |
+| Session 失效 | 响应体含会话失效标识 | **连续 3 次**才永久禁用 | 重新登录或 `ReviveDisabled` 复活 |
+| 404 | HTTP 404 | 软冷却固定 60s | 到期自动恢复 |
+| 服务端错误 | HTTP ≥500 | 喂连续失败计数，达阈值熔断 | 熔断到期 / 成功清零 |
+| 请求体解析失败 | HTTP 400 + 解析失败标识 | **不罚账号，但仍轮转** | 即时 |
+| 内容拦截 | HTTP 400 + 审核文案 | **不罚账号**，走降级重试 | 即时 |
+
+**熔断器**：所有冷却入口与 5xx 共用唯一连续失败计数器；累计达 `breaker_threshold`（默认 3）触发熔断，退避 `breaker_cooldown × 2^retryCount`，封顶 `breaker_cooldown_max`（默认 6h）；成功清零。
+
+**模型级限流（429 + code 6004）**：表示**该模型**的使用量超限，不是账号整体被限流。冷却到响应里给出的重置时间并封顶 `soft_rate_max`；期间**切模型立即可用**；没有重置时间文案时退回指数退避。
 
 ### 会话粘性
 
@@ -524,36 +477,61 @@ curl -s http://127.0.0.1:3012/v1/chat/completions \
 
 ### 定时任务
 
-五类任务各自独立排程、各有开关。容器时区由 `TZ` 控制（compose 默认 `Asia/Shanghai`）。
+各任务独立排程、各有开关。容器时区由 `TZ` 控制（compose 默认 `Asia/Shanghai`）。
 
 | 任务 | 开关（默认 true） | 时刻（默认） | 行为 |
 |---|---|---|---|
-| 签到 | `schedule.checkin_enabled` | `[9, 21]` 整点 | 签到 + 余额查询；余额恢复则解冻冷却账号。末尾追加连登管家 |
+| 签到 | `schedule.checkin_enabled` | `[9, 21]` 整点 | 签到 + 余额查询；余额恢复则解冻冷却账号 |
 | 活跃上报 | `schedule.activity_enabled` | `[10]` 整点 | 对话活跃上报；点亮连登 + 解锁领养前置 |
 | 猫猫旅行 | `schedule.travel_enabled` | `[9, 21]` 整点 | 独立排程：无猫领养 / 派出 / 领奖 |
 | 保活 | `schedule.keepalive_enabled` | `[22]` 整点 | 全账号刷新 token |
-| 夜猫子 | `schedule.blackcat_enabled` | `[23]` 整点 | 先查任务进度，未达标才在夜间窗口补足 |
+| 夜猫子 | `schedule.blackcat_enabled` | `[23]` 整点 | 先查任务进度，未达标才在夜间窗口补足（仅配置文件可改，面板未暴露） |
+| 后台余额刷新 | `schedule.balance_refresh_enabled` | 每 `balance_refresh_minutes`（默认 5）分钟 | 刷新全账号余额与积分明细；面板只读这份快照 |
 
-> **关闭语义**：用 `schedule.*_enabled: false` 显式关闭。注意 `*_hours` 设成**空数组或 `null`
-> 表示「未配置 → 回落默认」，不是「禁用」**；真正关闭请用 `*_enabled: false`。
+> **关闭语义**：用 `schedule.*_enabled: false` 显式关闭。注意 `*_hours` 设成**空数组或 `null`，表示「未配置 → 回落默认」**，不是「禁用」；真正关闭请用 `*_enabled: false`。
 > 关签到会把「余额恢复即解冻」一起关掉。
+
+### 积分明细与快过期优先
+
+余额刷新会取回每个账号的**积分包**（来源、总量 / 剩余、本期起止），面板据此做按来源汇总、到期分布和逐包明细。本期截止落在 `pool.expiring_soon`（默认 7 天）窗口内的积分算作「快过期」，选号时按其占比加成，**优先消耗，免得到期作废**。
+
+逐包明细只在内存里：重启后到第一轮后台刷新之前只有总量，页面上标「待刷新」，点「刷新」即可立即取一次。
+
+### 提示词与指纹脱敏
+
+客户端（Claude Code / Codex 等 CLI）会在 system prompt 注入固定模板句，可能被服务端内容审核按**逐字精确匹配**误杀（HTTP 400）。网关提供两层防护，互不替代：
+
+1. **提示词体系**（处理 **system / developer 来源**的误报）：由 `prompt.mode` 控制
+
+   | 模式 | 语义 |
+   |---|---|
+   | `passthrough`（默认） | 透传客户端原始 system，不做改写 |
+   | `custom` | 出站前用网关自有提示词**替换**客户端 system / developer 消息；user / assistant / tool 消息逐字不动 |
+
+   内置默认提示词约 2KB（`internal/prompt/defaultprompt.md`，嵌入二进制）。`prompt.file` 指向自定义提示词文件即整体替换。
+
+2. **指纹脱敏**（兜底 **用户 / assistant 消息**里的指纹串）：由 `features.sanitize_blacklist_fingerprints` 控制
+
+`passthrough` 模式下请求被内容策略拦截时，判定为 system 指纹误报：**同请求内**换 Degraded 中性提示词重试一次；第二次仍被拦则按既有错误路径返回客户端。触发降级后持续到**次日 00:00 CST** 重置；降级状态是进程内存态，重启清零；内容问题不罚账号。
+
+### 流式行为细节
+
+- 出站请求强制 `stream:true`；SSE 帧按 OpenAI 规范**白名单重建**（`reasoning_content` 保留、工具调用按 index 合并、未知字段剥离）
+- 保证恰好一个 `data: [DONE]`（漏发时兜底补写）；空流先写一帧 `error` 再补 `[DONE]`
+- 非流式请求由本地聚合完整 SSE 流为单 `chat.completion` 响应
+- 模型列表动态拉取，缓存 1 小时；失败回落内置静态表
 
 ## API 端点
 
 | 端点 | 鉴权 | 说明 |
 |---|---|---|
-| `POST /v1/chat/completions` | Bearer（`api_key` 非空时） | OpenAI 兼容补全；流式 / 非流式；请求体上限 8 MiB |
-| `GET /v1/models` | Bearer（`api_key` 非空时） | 模型列表（动态拉取，缓存 1h；失败回落静态表）；带 `supported_efforts` / `default_effort` 等上游真实字段 |
+| `POST /v1/chat/completions` | Bearer（`api_key` 非空时） | OpenAI 兼容补全；流式 / 非流式；请求体上限默认 8 MiB |
+| `GET /v1/models` | Bearer（`api_key` 非空时） | 模型列表；带 `supported_efforts` / `default_effort` 等字段 |
 | `GET /status` | Bearer（`api_key` 非空时） | 账号状态汇总 + 每账号详情 |
 | `GET /healthz` | 无 | 健康检查：有可用账号返回 200，否则 503 |
+| `/panel/` | Bearer（`api_key` 非空时） | Web 管理面板 |
 
 > **鉴权规则**：仅当 `api_key` 非空才校验 `Authorization: Bearer <api_key>`；**`api_key` 为空时上述端点直接放行**；`/healthz` 恒无鉴权。
-
-### 流式行为细节
-
-- 出站请求强制 `stream:true`；SSE 帧按 OpenAI 规范**白名单重建**（`reasoning_content` 保留、工具调用按 index 合并、未知字段剥离）
-- 保证恰好一个 `data: [DONE]`（上游漏发时兜底补写）；空流先写一帧 `error` 再补 `[DONE]`
-- 非流式请求由本地聚合完整 SSE 流为单 `chat.completion` 响应
 
 ### 宿主健康探测
 
@@ -576,24 +554,25 @@ curl -s http://127.0.0.1:3012/v1/chat/completions \
 
 | 视图 | 功能 |
 |---|---|
-| **账号池** | 统计条 + 账号表：状态标签、积分量条（含「N 天内到期」标注）、成功失败计数、在途、单号操作（签到 / 余额 / 任务 / 解冻 / 禁用 / 移除）；批量「全部签到」「旅行巡检」「活跃上报」「全部保活」 |
-| **积分明细** | 各账号积分横向对比：剩余 / 已用 / 快过期 / 来源构成 / 积分包数；点行进入单号明细弹层（概览 → 按来源 → 到期分布 → 逐包明细 → 上游全部字段） |
-| **用量统计** | token 按自然日 / 模型 / 账号聚合，累计头条、消费节律图与模型 / 账号排行 |
-| **任务中心** | 全账号任务扫描 + 执行队列（账号内串行，账号间可选并发 1-3）；开学季活动状态矩阵 |
-| **模型与档位** | 实时查询上游：积分倍率、默认思考档、支持档位、上下文长度、最大输出 |
-| **配置** | 在线编辑 `config.json`，含定时任务、账号池与流量治理参数、上游超时与 UA、提示词模式、脱敏与粘性开关 |
+| **账号池** | 概览卡 + 账号表：状态标签、积分量条（含「N 天内到期」标注）、成功失败计数、在途、单号操作（签到 / 余额 / 任务 / 禁用 / 移除）；批量「全部签到 / 旅行巡检 / 活跃上报 / 全部保活」 |
+| **积分明细** | 各账号积分横向对比：剩余 / 已用 / 快过期 / 来源构成 / 积分包数；点行进入单号明细弹层（概览 → 按来源 → 到期分布 → 逐包明细 → 全部原始字段） |
+| **用量统计** | token 按自然日 / 模型 / 账号聚合：累计头条、消费节律图与模型 / 账号排行 |
+| **任务中心** | 全账号成长任务扫描 + 执行队列（账号内串行，账号间可选并发 1–3）；等级任务只读展示 |
+| **模型与档位** | 每个模型的积分倍率、默认思考档、支持档位、上下文长度、最大输出 |
+| **配置** | 在线编辑 `config.json`：定时任务、账号池与流量治理参数、超时与 UA、提示词模式、脱敏与粘性开关；**API 地址**一键复制 |
 | **运行日志** | 最近 500 行服务日志 + 请求表格日志（按任务 / 对话 / 系统分频道，可开关自动滚动） |
 
 几个实用细节：
 
-- **账号色条**：绿 = 可用，黄 = 冷却中，红 = 已禁用。卡在冷却的账号点行内「解冻」即可恢复。
-- **积分明细**：数据取自余额刷新（后台定时或手动），面板只读池内快照，不额外打上游。明细弹层里「到期分布」的分桶可点选筛选，「积分包明细」点行展开该包上游返回的全部字段（账号标识已脱去）。逐包明细只在内存里：重启后到首次余额刷新之前只有总量，页面上标「待刷新」，点「刷新」即可向上游取一次。
+- **适配**：面板以桌面为主；窗口 ≤1280px 时侧栏收成图标栏，≤760px 时侧栏收到顶部、导航项横向滑动；表格在窄屏下可横向滚动。
 - **请求日志格式**：
+
   ```text
   | #204 | 14:14:32 | deepseek-v4 | stream | 200 | uid=········ | TTFB=3495ms | tok=163 | 40.3tok/s | total=4.0s |
   ```
-  `TTFB` 是流式首帧耗时（非流式为 `-`）。**TTFB 高说明上游出字慢，tok/s 低说明生成慢**，据此可快速判断瓶颈在哪。
-- **任务队列**：点「扫描待办」拉取所有账号未完成的任务并排成一列，「执行全部待办」按账号串行执行，账号间可选并发 1-3，进度实时回填。
+
+  `TTFB` 是流式首帧耗时（非流式为 `-`）。**TTFB 高说明出字慢，tok/s 低说明生成慢**，据此可快速判断瓶颈在哪。
+- **任务队列**：点「扫描待办」拉取所有账号未完成的任务并排成一列，「执行全部待办」按账号串行执行，账号间可选并发 1–3，进度实时回填。
 
 **配置热生效**：保存后 `api_key`、`cooldown.soft_rate`、脱敏开关、`pool.*`、`schedule.*` **立即生效**；涉及进程装配期的字段（`listen`、`auth_dir`、`state_file`、`upstream.*`、`upstash.*`、`session_sticky.ttl`）会提示「需重启进程生效」。写入采用「深合并且原子替换」，只更新表单覆盖的键，手写的未知键原样保留。
 
@@ -601,14 +580,44 @@ curl -s http://127.0.0.1:3012/v1/chat/completions \
 
 > ⚠️ **公网部署提示**：服务自身只提供明文 HTTP，**请务必置于 HTTPS 反向代理之后**（Nginx / Caddy 等）并配置访问限流；仅本机或私有网络使用可直接运行。
 
-## 可观测
+## 安卓 App
+
+配套的安卓 App（[`android/`](android/README.md)）把网关直接跑在手机上：内置前台服务常驻、开机自启、WebView 承载面板，**手机本体即服务器**，局域网内其它设备打开 `http://<手机IP>:3012` 即可操作同一套面板。
+
+仓库自带一个预编译安装包（**早期构建**，内置网关为 v1.0.0、面板为旧版界面；要用新版面板请从源码构建）：
+
+```bash
+adb install -r android/dist/workbuddy-gateway-1.0.0-arm64.apk
+# 或把 APK 传到手机点击安装（需允许「安装未知来源应用」）
+```
+
+从源码构建（需 Go + Android NDK r28+ + JDK 17）见 [`android/README.md`](android/README.md)。
+
+## 部署运维
+
+### 工具脚本
+
+| 脚本 | 用途 |
+|---|---|
+| `./login.sh` | OAuth 登录 → 落盘 auth |
+| `./signin.sh [auths_dir]` | 批量签到（过期先刷新） |
+| `./credit.sh` / `./credit.sh -json` | 积分日报（美化 / 原始 JSON） |
+| `python3 scripts/probe_active.py` | 活跃上报手动诊断 / 补跑（写操作默认 dry-run，需 `--yes`） |
+
+二进制不进版本库：**Release 压缩包已含全部二进制**；从仓库源码使用时，脚本会在首次运行自动 `go build` 对应 `cmd/*`（Docker 镜像内已预编译）。
+
+### 账号管理
+
+- 多账号复制 `auths/workbuddy-<uid>.json` 即可，池启动时自动对齐目录
+- Session 失效账号被禁用（`disabled_reason` 透出在 `/status`）后，重新登录覆盖凭证即可回池；也可在面板「解冻」，源码侧对应 `Pool.ReviveDisabled(uid)`
+- 备份 = `auths/`（凭证）+ `data/state.json`（池状态）
 
 ### 请求级日志
 
 每个 `/v1/chat/completions` 请求结束时输出一行表格日志：
 
 ```text
-| #001 | 18:31:31 | deepseek-v4 | stream | 200 | uid=0851ce35 | TTFB=801ms | tok=60 | 23.5tok/s | total=2.6s |
+| #001 | 18:31:31 | deepseek-v4 | stream | 200 | uid=········ | TTFB=801ms | tok=60 | 23.5tok/s | total=2.6s |
 ```
 
 | 字段 | 说明 |
@@ -618,31 +627,11 @@ curl -s http://127.0.0.1:3012/v1/chat/completions \
 | `deepseek-v4` | 模型名（超 11 字符截断） |
 | `stream` / `sync` | 请求模式 |
 | `200` | 状态码 |
-| `uid=0851ce35` | 账号 UID 前 8 位 |
+| `uid=…` | 账号 UID 前 8 位 |
 | `TTFB` | 流式首帧耗时（非流式为 `-`） |
 | `tok` / `tok/s` / `total` | 输出 token 数 / 速率 / 总时长 |
 
-**敏感度**：日志不含任何 token 明文，无落盘日志文件。
-
-## 部署运维
-
-### 工具脚本
-
-| 脚本 | 用途 |
-|---|---|
-| `./login.sh` | OAuth 登录 → 落盘 auth → 重启容器 |
-| `./signin.sh [auths_dir]` | 批量签到（过期先刷新） |
-| `./credit.sh` / `./credit.sh -json` | 积分日报（美化 / 原始 JSON） |
-| `python3 scripts/probe_active.py` | 活跃上报手动诊断 / 补跑（写操作默认 dry-run，需 `--yes`） |
-| `start-gateway.bat` / `stop-gateway.bat` | Windows 本机启动 / 停止辅助 |
-
-二进制不进版本库：**Release 压缩包已含全部二进制**；从仓库源码使用时，脚本会在首次运行自动 `go build` 对应 `cmd/*`（Docker 镜像内已预编译）。
-
-### 账号管理
-
-- 多账号复制 `auths/workbuddy-<uid>.json` 即可，池启动时自动对齐目录
-- Session 失效账号被禁用（`disabled_reason` 透出在 `/status`）后，可用 `./login.sh` 重新登录覆盖凭证；已持久化的 `disabled=true` 可在源码侧调用 `Pool.ReviveDisabled(uid)` 复活
-- 备份 = `auths/`（凭证）+ `data/state.json`（池状态）
+日志写 **stdout / stderr**，不含任何 token 明文，代码无任何落盘日志文件。
 
 ## 安全与合规
 
@@ -651,7 +640,7 @@ curl -s http://127.0.0.1:3012/v1/chat/completions \
 - **位置**：`./auths`（`auth_dir` 可配），文件名 `workbuddy-<uid>.json`
 - **内容**：明文 `accessToken` / `refreshToken` + 账号元信息
 - **权限**：容器内以 `app` 用户（uid 10001）运行；token 刷新以 `0600` 原子写回；建议手动 `chmod 600 auths/*.json`
-- **切勿提交 git**：`.gitignore` 已排除 `auths/`、`data/`、`backups/`、`config.json`、`*.key`、`*.pem`、`*.env`、`*.exe` 及除 README 外的全部 `*.md` 工作文档
+- **切勿提交 git**：`.gitignore` 已排除 `auths/`、`data/`、`backups/`、`config.json`、`*.key`、`*.pem`、`*.env`、`*.exe`
 - **⚠️ 分享 / 打包前自查**：`config.json`（含真实 `api_key`）、`auths/*.json`（含真实 token）、`data/state.json`（含 uid）三者即便已被 gitignore，仍可能被 `git add -f`、压缩包分享或截图带出
 
 ### 网络暴露与日志敏感度
@@ -659,7 +648,6 @@ curl -s http://127.0.0.1:3012/v1/chat/completions \
 - 默认监听 `:3012`，compose 暴露 `0.0.0.0:3012`，**无内置 TLS**
 - 公网部署**必须**设置 `api_key`，建议前置反向代理 / 限制在内网
 - 请求日志字段不含 `accessToken` / `refreshToken` / `api_key` 明文
-- 日志写 **stdout / stderr**，代码无任何落盘日志文件
 
 ### 授权使用边界
 
@@ -687,13 +675,9 @@ curl -s http://127.0.0.1:3012/v1/chat/completions \
 2. **协议不匹配** —— 本网关只实现 OpenAI 的 `chat/completions`。Claude Code 的 Anthropic 协议（`/v1/messages`）与 Codex 默认的 Responses 协议（`/v1/responses`）都是 **404**；Codex 需把 provider 的 `wire_api` 设为 `chat`
 3. **模型名不属于该域** —— 见上一条
 
-### 429 code=6004（模型级限流）的冷却语义？
+### 积分明细显示「待刷新」或数字不动？
 
-上游 `429` + `code 6004` 是**该模型的使用量超限**（msg 通常带「将在 YYYY-MM-DD HH:MM:SS UTC+8 重置」），不是账号整体被限流：
-
-- **冷却到上游重置时间**，并封顶 `soft_rate_max`（默认 2h）
-- **切模型立即可用**：冷却由 6004 触发时会记录触发模型，改用其他模型请求时视为可用
-- **退回指数退避**：无「将在…重置」文案时仍是 `soft_rate` 起指数退避
+逐包明细来自后台余额刷新（默认每 5 分钟一轮，可在配置页调整或关闭）。刚重启后要等第一轮刷新才有数据，急用可在积分明细页点「刷新」立即取一次。
 
 ### 多图会话请求体超限怎么办？
 
@@ -703,7 +687,7 @@ curl -s http://127.0.0.1:3012/v1/chat/completions \
 {"error":{"message":"请求体超过 8 MB 上限：请压缩内容或调大 server.max_body_mb 配置后重试","type":"api_error","code":"request_body_too_large"}}
 ```
 
-该错误在网关侧判出，**不会**打上游、**不会**罚账号、**不会**轮转。调大 `server.max_body_mb` 即可。
+该错误在网关侧判出，**不会**发出请求、**不会**罚账号、**不会**轮转。调大 `server.max_body_mb` 即可。
 
 ### Docker 部署登录后报「写入 auths/…json.tmp 失败： permission denied」？
 
@@ -726,7 +710,7 @@ sudo chown -R 10001:10001 ./auths ./data ./config.json
 
 ### 系统提示词被内容策略误杀怎么办？
 
-默认 `passthrough` 会透传客户端原始 system，首遇拦截自动换中性提示词重试一次；若想**从源头**消除 system 来源的误报，把 `prompt.mode` 改成 `custom`，并用 `features.sanitize_blacklist_fingerprints` 清洗用户消息里的指纹串，两层叠加。
+默认 `passthrough` 会透传客户端原始 system，首遇拦截自动换中性提示词重试一次；若想**从源头**消除 system 来源的误报，把 `prompt.mode` 改成 `custom`，并开启 `features.sanitize_blacklist_fingerprints` 清洗用户消息里的指纹串，两层叠加。
 
 ### 如何让官网「使用端」列显示为 WorkBuddy？
 
@@ -739,40 +723,33 @@ sudo chown -R 10001:10001 ./auths ./data ./config.json
 | 断言 | 出处 |
 |---|---|
 | 服务身份标识 `workbuddy-free` | `internal/server/handler.go` 的 `ServiceName` |
-| `prompt.mode` 默认 `passthrough` | `cmd/server/config.go` 的 `Load`：`c.Prompt.Mode = "passthrough"` |
-| 请求体上限默认 8 MB | `cmd/server/config.go` 的 `Server.MaxBodyMB` 与缺省赋值 |
+| 根路径跳转到 `/panel/` | `internal/server/handler.go`（`GET /{$}` 的 `http.Redirect`） |
+| `prompt.mode` 默认 `passthrough` | `cmd/server/config.go` 的 `Load` |
+| 请求体上限默认 8 MB | `cmd/server/config.go` 的 `Server.MaxBodyMB` |
 | 413 判定与返回 | `internal/server/handler.go` 的 `chatCompletions`（`request_body_too_large`） |
-| 出站强制 `stream:true` | `internal/upstream/payload.go`：`obj["stream"] = true` |
+| 出站强制 `stream:true` | `internal/upstream/payload.go` |
 | DeepSeek 思维链注入 | `internal/upstream/thinking.go` 的 `injectThinking` |
 | 默认 `reasoning_effort` 档位 = `high` | `internal/upstream/thinking.go` 的 `defaultDeepSeekEffort` |
 | `reasoning_content` 多轮回填 | `internal/upstream/thinking.go` 的 `backfillReasoningContent` |
 | Degraded 中性提示词常量 | `internal/prompt/prompt.go` 的 `Degraded` |
-| 降级触发与次日 00:00 CST 重置 | `internal/server/degrade.go` 的 `degradeGate.Trigger` 与 `nextMidnightCST` |
-| 6004 模型级限流 code 与重置时间解析 | `internal/upstream/client.go` 的 `modelRateLimitCode` / `IsModelRateLimit` |
-| `11101` / Unmarshal 失败不罚号 | `internal/upstream/client.go` 的 `ErrBadParams` |
+| 降级触发与次日 00:00 CST 重置 | `internal/server/degrade.go` 的 `degradeGate` 与 `nextMidnightCST` |
+| 6004 模型级限流与重置时间解析 | `internal/upstream/client.go` 的 `modelRateLimitCode` / `IsModelRateLimit` |
+| 请求体解析失败不罚号 | `internal/upstream/client.go` 的 `ErrBadParams` |
 | 出站 UA 覆盖 | `cmd/server/config.go` 的 `Upstream.UserAgent` 与 `WB2A_USER_AGENT` 接线 |
 | session-dead 连续阈值 3 才禁用 | `internal/pool/entry.go` 的 `sessionDeadThreshold` |
 | `ReviveDisabled` 人工复活 | `internal/pool/state.go` 的 `Pool.ReviveDisabled` |
-| disabled 账号透出 `disabled_reason` | `internal/pool/entry.go` 的 `entry.DisabledReason` |
-| 硬冷却至次日 04:00 | `internal/pool/cooldown.go` 的 `Pool.CooldownUntilTomorrow4AM` |
-| 软冷却退避封顶 2h | `internal/pool/entry.go` 的 `defaultSoftRateMax` |
-| Top-5 候选短名单 | `internal/pool/pick.go`：`cands = cands[:5]` |
+| disabled 账号透出 `disabled_reason` | `internal/pool/entry.go` 的 `DisabledReason` |
+| 硬冷却至次日 04:00 | `internal/pool/cooldown.go` 的 `CooldownUntilTomorrow4AM` |
+| 软冷却退避封顶 | `internal/pool/entry.go` 的 `defaultSoftRateMax` |
+| Top-5 候选短名单 | `internal/pool/pick.go`（`cands[:5]`） |
+| 后台余额刷新 | `internal/scheduler/scheduler.go` 的 `StartBalanceRefresh` / `RunBalanceRefreshNow` |
 | 活跃自检回读 streak | `internal/scheduler/scheduler.go` 的 `checkActivityStreak` |
-| streak 端点 `activity/growth/streak` | `internal/upstream/travel.go` 的 `streakPath` / `GrowthStreak` |
+| 连登天数查询（streak） | `internal/upstream/travel.go` 的 `streakPath` / `GrowthStreak` |
 | Redis 粘性镜像 7 天 TTL | `internal/redisstore/redisstore.go` 的 `keyTTL` |
-| 静态模型表 | `internal/server/handler.go` 的 `staticModels` |
+| 模型列表缓存 1 小时 / 静态表 | `internal/server/handler.go` 的 `dynamicModelsTTL` / `staticModels` |
+| 面板「局域网地址」推导 | `internal/panel/lanaddr.go` 的 `accessURL` |
+| 面板 API 地址（本机 / 局域网两行） | `internal/panel/app.js` 的 `apiAddresses` |
 
-## 免责声明
-
-本项目仅供学习和研究使用。使用者需遵守 WorkBuddy 服务条款，自行承担使用风险（包括账号封禁、条款违约等）。作者不对任何因使用本项目产生的直接或间接损失负责。
-
-## 致谢与许可
+## 许可
 
 本项目采用 [MIT License](LICENSE) 开源。
-
-它是以下项目的衍生作品，原始版权声明与许可声明按 MIT 协议要求保留于 [LICENSE](LICENSE)：
-
-- 上游原始项目：[Sliverkiss/workbuddy2api](https://github.com/Sliverkiss/workbuddy2api)
-- 本分支起点：[linguo2625469/workbuddy2api-panel](https://github.com/linguo2625469/workbuddy2api-panel)
-
-本项目不授予任何上游（WorkBuddy / 腾讯）接口或服务的权利；使用者仍需自行遵守上游服务条款。
