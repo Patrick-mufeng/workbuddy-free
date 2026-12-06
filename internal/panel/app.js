@@ -4,8 +4,9 @@
  */
 'use strict';
 /* ── 状态 ─────────────────────────────────────────────────────────── */
-const LS_KEY = 'wb2api.key', LS_THEME = 'wb2api.theme';
-let theme = localStorage.getItem(LS_THEME) || 'auto';   // auto | light | dark
+const LS_KEY = 'wb2api.key', LS_THEME = 'wb2api.theme.v2';
+// 新版面板以浅色为准（参考图的原貌）：主题偏好换新键存，旧键里存的深色不再沿用。
+let theme = localStorage.getItem(LS_THEME) || 'light';   // light | dark（兼容旧值 auto）
 let view = 'accounts';
 let cfgLoaded = null;
 let logPin = true, loginState = null, loginTimer = null;
@@ -25,21 +26,26 @@ const crOpen = new Set(); // 弹层里展开了「全部字段」的积分包下
 const $ = id => document.getElementById(id);
 
 /* ── 主题 ─────────────────────────────────────────────────────────── */
-/* 两态翻转（浅/深），首次访问跟随系统偏好；点击总是切换可见外观，符合直觉。 */
+/* 两态（浅 / 深）：顶栏是「日 / 夜」一对圆钮，点哪个就切到哪个外观并记住。 */
 function effTheme() {
   return theme === 'auto' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : theme;
 }
 function applyTheme() {
   const eff = effTheme();
   document.documentElement.dataset.theme = eff;
-  $('icoTheme').innerHTML = eff === 'light'
-    ? '<circle cx="8" cy="8" r="3"/><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3.2 3.2l1.4 1.4M11.4 11.4l1.4 1.4M12.8 3.2l-1.4 1.4M4.6 11.4l-1.4 1.4"/>'
-    : '<path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8z"/>';
-  $('btnTheme').title = eff === 'light' ? '切换到深色' : '切换到浅色';
+  document.querySelectorAll('#btnTheme button').forEach(b => {
+    const on = b.dataset.t === eff;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
+  // 外观变了，侧栏滑块的位置重算一次（字宽与换行可能跟着变）
+  moveNavPill(false);
 }
 addEventListener('change', applyTheme);
-$('btnTheme').onclick = () => {
-  theme = effTheme() === 'light' ? 'dark' : 'light';
+$('btnTheme').onclick = ev => {
+  const b = ev.target.closest('button[data-t]');
+  if (!b) return;
+  theme = b.dataset.t;
   localStorage.setItem(LS_THEME, theme);
   applyTheme();
 };
@@ -62,7 +68,8 @@ function toast(msg, cls) {
   el.className = 'tst ' + (cls || '');
   el.textContent = msg;
   $('toasts').appendChild(el);
-  setTimeout(() => el.remove(), 3600);
+  // 到点先播 150ms 退场再移除，免得瞬间消失
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 180); }, 3600);
 }
 // esc 文本/属性双安全转义。不能只用 div.innerHTML（它转义 <>& 但不转义引号），
 // 否则字符串拼进 HTML 属性（如 title="uid: ..."）时引号可闭合属性并注入事件处理器。
@@ -75,6 +82,94 @@ function esc(s) {
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 }
+// copyText 把文字送进剪贴板，resolve(true/false)。navigator.clipboard 只在安全上下文里才有
+// （https 或 127.0.0.1 / localhost）——用局域网 IP 打开面板时它是 undefined，直接调用会抛错；
+// 这时退回 execCommand。两条路都必须由点击同步触发。
+function copyText(text) {
+  if (navigator.clipboard && window.isSecureContext) {
+    return navigator.clipboard.writeText(text).then(() => true, () => legacyCopy(text));
+  }
+  return Promise.resolve(legacyCopy(text));
+}
+function legacyCopy(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed'; ta.style.top = '-1000px'; ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+  ta.remove();
+  return ok;
+}
+
+/* ── API 地址（配置页「服务」卡）────────────────────────────────────
+   网关的 OpenAI 兼容接口挂在 /v1 下，与面板同源，所以地址由「面板是从哪儿打开的」推出来：
+     本机    127.0.0.1 + 当前端口 —— 给这台电脑上的客户端；
+     局域网  /overview 的 panel_url（后端按「非回环 Host 优先，否则探测出口 IP」推导）
+             —— 给同一网络里的手机、电脑。
+   监听地址若明确绑在回环上（如 127.0.0.1:3012），局域网地址不通，就不展示。 */
+let panelURL = '', apiListen = '';
+const LOOPBACK_HOST = /^(localhost|127\.\d+\.\d+\.\d+|::1)$/;
+// listenParts 拆开已保存的监听地址（":3012" / "0.0.0.0:3012" / "127.0.0.1:3012" / "[::]:3012"）；
+// 端口不是数字（空值、写错了）就当作取不到。
+function listenParts() {
+  const s = apiListen.trim(), i = s.lastIndexOf(':');
+  const port = i < 0 ? '' : s.slice(i + 1);
+  if (!/^\d+$/.test(port)) return null;
+  return { host: s.slice(0, i).replace(/^\[|\]$/g, ''), port };
+}
+function apiAddresses() {
+  const lp = listenParts();
+  // 端口优先取配置里的监听端口：网关自己的监听永远是明文 HTTP，面板前面就算挂了反代，
+  // 本机客户端也该直连它。取不到时退回地址栏里的端口。
+  const port = (lp && lp.port) || location.port || (location.protocol === 'https:' ? '443' : '80');
+  // 监听若绑在某个具体地址上（bound 非空），本机地址就只能用它；没指定或 0.0.0.0 / :: 时回环必通。
+  const bound = lp && lp.host && lp.host !== '0.0.0.0' && lp.host !== '::' ? lp.host : '';
+  const localHost = bound || '127.0.0.1';
+  const local = 'http://' + (localHost.indexOf(':') >= 0 ? '[' + localHost + ']' : localHost) + ':' + port + '/v1';
+  let lan = '';
+  try {
+    const u = new URL(panelURL);
+    const uh = u.hostname.replace(/^\[|\]$/g, '');
+    // 后端是照请求的 Host 回显的：面板若经反代打开（协议或端口与监听的不同），
+    // 就以浏览器实际打开面板的那个来源为准。
+    const viaProxy = u.host === location.host;
+    // 绑在具体地址上时，只有该地址（或反代来源）才通
+    if (/^https?:$/.test(u.protocol) && !LOOPBACK_HOST.test(uh) && (!bound || viaProxy || uh === bound)) {
+      lan = (viaProxy ? location.origin : u.origin) + '/v1';
+    }
+  } catch (e) { lan = ''; }
+  // 监听明确绑在回环上：其它设备进不来，局域网地址不通
+  if (bound && LOOPBACK_HOST.test(bound)) lan = '';
+  // 绑在某个具体地址上时它已经是「本机」行了，不重复展示
+  if (lan === local) lan = '';
+  return { local, lan };
+}
+function renderApiAddr() {
+  const a = apiAddresses();
+  const put = (row, url) => {
+    if (row.querySelector('code').textContent !== url) row.querySelector('code').textContent = url;
+    row.title = '点击复制：' + url;
+    row.hidden = !url;
+  };
+  put($('aaLocal'), a.local);
+  put($('aaLan'), a.lan);
+}
+function copyAddr(id) {
+  const el = $(id), text = el.textContent;
+  // 必须在点击的同步调用栈里发起复制（剪贴板写入要求用户激活），所以先取文字再写。
+  return copyText(text).then(ok => {
+    if (ok) { toast('已复制 ' + text, 'ok'); return; }
+    // 两条路都不通：把地址选中，让用户按 Ctrl+C
+    const rg = document.createRange(); rg.selectNodeContents(el);
+    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(rg);
+    toast('复制失败，地址已选中，请按 Ctrl+C', 'err');
+  });
+}
+document.querySelectorAll('.aa-copy').forEach(b => { b.onclick = () => copyAddr(b.dataset.aa); });
+[$('aaLocal'), $('aaLan')].forEach(row => { row.onclick = ev => { if (!ev.target.closest('button')) copyAddr(row.querySelector('code').id); }; });
 function ago(iso) {
   if (!iso || iso.startsWith('0001-')) return '—';
   const s = (Date.now() - new Date(iso)) / 1000;
@@ -142,11 +237,32 @@ $('keyInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnKe
 
 /* ── 路由 ─────────────────────────────────────────────────────────── */
 const TITLES = { accounts: '账号池', credits: '积分明细', stats: '用量统计', taskscenter: '任务中心', models: '模型与档位', config: '配置', logs: '运行日志' };
+// moveNavPill 侧栏的「岛」滑到当前项：只写 transform，位置取当前链接的 offset。
+// animate=false 时先关过渡再落位（首帧、改主题、改窗口都用它）。
+let navReady = false;
+function moveNavPill(animate) {
+  const pill = $('navPill'), on = document.querySelector('.nav a.on');
+  if (!on) return;
+  if (!animate) pill.style.transition = 'none';
+  pill.style.transform = 'translate(' + on.offsetLeft + 'px,' + on.offsetTop + 'px)';
+  if (!animate) { void pill.offsetWidth; pill.style.transition = ''; }
+}
+addEventListener('resize', () => moveNavPill(false));
+// playEnter 视图入场：淡入并上浮 8px。重播前强制一次重排，否则连续切换不会重新触发。
+function playEnter(el) {
+  el.classList.remove('enter');
+  void el.offsetWidth;
+  el.classList.add('enter');
+}
 function go(v) {
   view = v;
   document.querySelectorAll('.view').forEach(s => s.hidden = s.id !== 'view-' + v);
   document.querySelectorAll('.nav a').forEach(a => a.classList.toggle('on', a.dataset.view === v));
   $('ttl').textContent = TITLES[v];
+  // 滑块滑到当前项；新视图播一次入场（首次加载只落位、不播）
+  moveNavPill(navReady);
+  if (navReady) playEnter($('view-' + v));
+  navReady = true;
   if (v === 'models' && !$('mdBody').children.length) loadModels();
   if (v === 'config') loadConfig();
   if (v === 'logs') loadLogs();
@@ -161,10 +277,30 @@ document.querySelectorAll('.nav a').forEach(a => a.onclick = e => { e.preventDef
 go((location.hash || '#accounts').slice(1) in TITLES ? (location.hash || '#accounts').slice(1) : 'accounts');
 
 /* ── 账号池 ───────────────────────────────────────────────────────── */
+// avatarGlyph 头像圈里的字形：昵称首字；没有昵称就放一个人形图标。
+// 打码手机号与邮箱的首字没有区分度（一排「1」「P」），换成对应的线性图标。
+const PHONE_NICK = /^\d{3}\*{4}\d{4}$/, MAIL_NICK = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+function avatarGlyph(nick) {
+  const n = String(nick || '').trim(), initial = n.charAt(0).toUpperCase();
+  if (PHONE_NICK.test(n)) return '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 2.6h2.3l1.1 2.7-1.4 1a8.6 8.6 0 0 0 4.5 4.5l1-1.4 2.7 1.1v2.3a1 1 0 0 1-1.1 1A11.3 11.3 0 0 1 2.2 3.7a1 1 0 0 1 1-1.1z"/></svg>';
+  if (MAIL_NICK.test(n)) return '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.2" y="3.4" width="11.6" height="9.2" rx="1.6"/><path d="m2.8 4.6 5.2 4 5.2-4"/></svg>';
+  return initial ? esc(initial)
+    : '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="5.5" r="2.6"/><path d="M2.8 13.5c.6-2.6 2.7-4 5.2-4s4.6 1.4 5.2 4"/></svg>';
+}
+// whoCell 账号单元格的内容：头像圈（昵称首字）+ 昵称 + 短 uid，外面包一层 .who 弹性容器
+// （<td> 自己要保持表格单元，列宽才算得对）。账号池、积分明细与排行表共用同一套写法；
+// 头像圈的底色随所在行的状态类（cool / off）变化。lead 是放在最前面的附加节点（如名次圈）。
+function whoCell(nick, uid, realm, lead) {
+  const short = uid.length > 16 ? uid.slice(0, 16) + '…' : uid;
+  return '<div class="who">' + (lead || '') + '<span class="av" aria-hidden="true">' + avatarGlyph(nick) + '</span><div class="txt"><div class="nm">' +
+    (nick ? esc(nick) : '<span class="dim">未命名</span>') + (realm === 'global' ? '<span class="mini">国际版</span>' : '') +
+    '</div><div class="id" title="' + esc(uid) + '">' + esc(short) + '</div></div></div>';
+}
+
 function renderAccounts(list) {
   const tb = $('accBody');
   if (!list.length) {
-    tb.innerHTML = '<tr><td colspan="9"><div class="empty"><div class="big">账号池是空的</div>点击右上角「添加账号」，用浏览器登录一个 WorkBuddy 账号</div></td></tr>';
+    tb.innerHTML = '<tr><td colspan="8"><div class="empty"><div class="big">账号池是空的</div>点击右上角「添加账号」，用浏览器登录一个 WorkBuddy 账号</div></td></tr>';
     return;
   }
   // 有总额度（credits_total）→ 进度条按自身 剩余/总额 百分比；旧数据无总额 → 退回池内最高=100%
@@ -178,10 +314,9 @@ function renderAccounts(list) {
       cls = 'cool';
       const kind = bl > (s.cool_remaining_sec || 0) ? '熔断' : (s.cool_kind === 'hard_credit' ? '积分冷却' : '限流冷却');
       tag = '<span class="tag warn">' + kind + ' · ' + dur(cool) + '</span>';
-    } else tag = '<span class="tag ok">可用</span>' + (s.in_flight ? '' : '');
-    const note = s.reason ? '<div class="hint" style="font-size:11.5px;color:var(--ink-3);margin-top:3px">' + esc(s.reason) + '</div>' : '';
-    const short = s.uid.length > 16 ? s.uid.slice(0, 16) + '…' : s.uid;
-    const cred = s.credits == null ? '—' : (s.credits_total > 0 ? s.credits + '<span class="of">/' + s.credits_total + '</span>' : String(s.credits));
+    } else tag = '<span class="tag ok">可用</span>';
+    const note = s.reason ? '<div class="cellsub">' + esc(s.reason) + '</div>' : '';
+    const cred = s.credits == null ? '—' : (s.credits_total > 0 ? formatInt(s.credits) + '<span class="of">/ ' + formatInt(s.credits_total) + '</span>' : formatInt(s.credits));
     const pct = s.credits_total > 0
       ? Math.min(100, Math.round((s.credits || 0) / s.credits_total * 100))
       : Math.round((s.credits || 0) / maxCred * 100);
@@ -191,40 +326,63 @@ function renderAccounts(list) {
       + (hasTime(s.credits_updated_at) ? '，更新于 ' + ago(s.credits_updated_at) : '')
       + '。点击查看积分明细';
     // 快过期第二行：窗口内就要作废的积分是这一列最该被看见的数字。
-    const expLine = s.credits_expiring > 0
-      ? '<div class="cellsub warn">' + esc(win ? win + '内到期 ' : '快过期 ') + formatInt(s.credits_expiring) + '</div>'
-      : '';
+    // 没有到期积分时也占一行空位——否则有无副行的账号行高不齐，整张表读起来发抖。
+    const expLine = '<div class="cellsub' + (s.credits_expiring > 0 ? ' warn' : '') + '">' +
+      (s.credits_expiring > 0 ? esc(win ? win + '内到期 ' : '快过期 ') + formatInt(s.credits_expiring) : '') + '</div>';
     const frozen = s.disabled || cool > 0;
     const tu = s.token_usage || {};
     const req = tu.request_count || 0;
     const totalTok = formatTokenCount(tu.total_tokens);
-    const totalTokUnit = totalTok === '—' ? '' : '<em>tok</em>';
+    const totalTokUnit = totalTok === '—' ? '' : ' tok';
     const latency = formatLatency(tu.last_latency_ms);
     const rate = formatRate(tu.last_tokens_per_second);
     const usageTitle = '最近一次：' + req + ' 次 / ' + totalTok + ' / 延迟 ' + latency + ' / ' + rate;
     return '<tr class="' + cls + '" title="uid: ' + esc(s.uid) + '">' +
-      '<td class="mark" aria-hidden="true"><i></i></td>' +
-      '<td class="who"><div class="nm">' + (s.nickname ? esc(s.nickname) : '<span style="color:var(--ink-3)">未命名</span>') + (s.realm === 'global' ? ' <span class="realm-tag">国际版</span>' : '') + '</div><div class="id">' + esc(short) + '</div></td>' +
+      '<td class="who">' + whoCell(s.nickname, s.uid, s.realm) + '</td>' +
       '<td>' + tag + note + '</td>' +
       '<td class="cred click" data-a="credits" data-u="' + esc(s.uid) + '" tabindex="0" role="button" aria-label="查看积分明细" title="' + esc(credTip) + '"><div class="n">' + cred + '</div><div class="bar"><i style="width:' + pct + '%"></i></div>' + expLine + '</td>' +
-      '<td class="num">' + (s.success_count || 0) + ' <span style="color:var(--ink-3)">/</span> <span style="color:var(--bad)">' + (s.err_total || 0) + '</span></td>' +
+      '<td class="num"><b class="strong">' + formatInt(s.success_count || 0) + '</b> <span class="dim">/</span> <span class="' + (s.err_total ? 't-bad strong' : 'dim') + '">' + formatInt(s.err_total || 0) + '</span></td>' +
       '<td class="num">' + (s.in_flight || 0) + '</td>' +
-      '<td class="num usage-cell" title="' + esc(usageTitle) + '"><span class="usage-line" aria-label="' + esc(usageTitle) + '">' +
-        '<span class="usage-item usage-count"><b>' + req + '</b><em>次</em></span>' +
-        '<span class="usage-item usage-total"><b>' + totalTok + '</b>' + totalTokUnit + '</span>' +
-        '<span class="usage-item usage-latency"><b>' + latency + '</b></span>' +
-        '<span class="usage-item usage-rate"><b>' + rate + '</b></span>' +
-      '</span></td>' +
-      '<td class="num" style="color:var(--ink-3)">' + ago(s.last_success) + '</td>' +
-      '<td class="acts">' +
-        '<button class="xs ghost" data-a="checkin" data-u="' + esc(s.uid) + '">签到</button>' +
-        '<button class="xs ghost" data-a="balance" data-u="' + esc(s.uid) + '">余额</button>' +
-        '<button class="xs ghost" data-a="tasks" data-u="' + esc(s.uid) + '">任务</button>' +
+      '<td class="usage" title="' + esc(usageTitle) + '" aria-label="' + esc(usageTitle) + '"><div><b>' + req + '</b> 次 · <b>' + totalTok + '</b>' + totalTokUnit + '</div><div class="u2">' + latency + ' · ' + rate + '</div></td>' +
+      '<td class="num dim">' + ago(s.last_success) + '</td>' +
+      '<td class="c-acts"><span class="acts">' +
+        '<button class="xs" data-a="checkin" data-u="' + esc(s.uid) + '">签到</button>' +
+        '<button class="xs" data-a="balance" data-u="' + esc(s.uid) + '">余额</button>' +
+        '<button class="xs" data-a="tasks" data-u="' + esc(s.uid) + '">任务</button>' +
         (frozen ? '<button class="xs primary" data-a="revive" data-u="' + esc(s.uid) + '">解冻</button>'
-                : '<button class="xs ghost" data-a="disable" data-u="' + esc(s.uid) + '">禁用</button>') +
-        '<button class="xs ghost danger" data-a="remove" data-u="' + esc(s.uid) + '">移除</button>' +
-      '</td></tr>';
+                : '<button class="xs" data-a="disable" data-u="' + esc(s.uid) + '">禁用</button>') +
+        '<button class="xs danger" data-a="remove" data-u="' + esc(s.uid) + '">移除</button>' +
+      '</span></td></tr>';
   }).join('');
+}
+
+// RING_LEN 积分池环形进度的弧长（2πr，r = 30，见 index.html 的 .ring）。
+const RING_LEN = 188.5;
+// paintPoolRing 弧长 = 剩余占比；余量越少弧越暖（≥50% 绿、≥20% 黄、再少红）。
+function paintPoolRing(ratio) {
+  const pct = Math.max(0, Math.min(1, ratio || 0));
+  const arc = $('poolArc');
+  arc.style.strokeDashoffset = String(RING_LEN * (1 - pct));
+  arc.setAttribute('class', 'ar' + (pct >= .5 ? '' : pct >= .2 ? ' warn' : ' bad'));
+  $('poolPct').textContent = Math.round(pct * 100) + '%';
+}
+// subLine 写 KPI 副行，并把纯文本同步到 title：窄屏上副行被省略号截掉时还能悬停看全。
+function subLine(id, html) { const el = $(id); el.innerHTML = html; el.title = el.textContent.trim(); }
+// paintPoolKpis 三张状态 KPI 的副行：国际版个数、可用占比、冷却按成因拆成
+// 「限流 / 积分」与「熔断」两半（判据与账号表的状态列一致）。
+function paintPoolKpis(d) {
+  const list = d.accounts || [], total = list.length;
+  const global = list.filter(s => s.realm === 'global').length;
+  subLine('sTotalSub', global ? '含国际版 <b>' + global + '</b> 个' : (total ? '全部为国内版' : '待添加账号'));
+  subLine('sHealthySub', total ? '占比 <b>' + Math.round((d.healthy || 0) / total * 100) + '%</b>' : '—');
+  let soft = 0, hard = 0;
+  for (const s of list) {
+    if (s.disabled) continue;
+    const bl = (new Date(s.breaker_until || 0) - Date.now()) / 1000;
+    if (bl > 0 && bl > (s.cool_remaining_sec || 0)) hard++;
+    else if (s.cool_remaining_sec > 0) soft++;
+  }
+  subLine('sCoolingSub', soft + hard ? '限流 / 积分 <b>' + soft + '</b> · 熔断 <b>' + hard + '</b>' : '没有账号在冷却');
 }
 
 async function loadOverview(quiet) {
@@ -236,9 +394,17 @@ async function loadOverview(quiet) {
     $('sDisabled').textContent = d.disabled;
     const remSum = (d.accounts || []).reduce((a, s) => a + (s.credits || 0), 0);
   const totSum = (d.accounts || []).reduce((a, s) => a + (s.credits_total || 0), 0);
-  $('sCredits').textContent = totSum > 0 ? remSum + ' / ' + totSum : remSum;
+    $('sCreditsRem').textContent = formatInt(remSum);
+    $('sCreditsTot').textContent = totSum > 0 ? '/ ' + formatInt(totSum) : '';
+    paintPoolRing(totSum > 0 ? remSum / totSum : 0);
+    $('sCooling').closest('.kpi').classList.toggle('warn', d.cooling > 0);
+    $('sDisabled').closest('.kpi').classList.toggle('bad', d.disabled > 0);
+    $('sHealthy').closest('.kpi').classList.toggle('ok', d.healthy > 0);
     $('sSticky').textContent = d.sticky_sessions;
+    paintPoolKpis(d);
     expSoonMin = d.expiring_soon_minutes || 0;
+    // 面板地址变了（比如换了网络）才重画 API 地址，避免每 5 秒无谓地改 DOM
+    if ((d.panel_url || '') !== panelURL) { panelURL = d.panel_url || ''; renderApiAddr(); }
     // 版本号只在侧栏底部的 #navVer 显示一处；#navSub 保留静态副标题，
     // 此前两处都写版本号，视觉上重复。
     $('navVer').textContent = 'v' + d.version;
@@ -443,10 +609,12 @@ function compHTML(st) {
   const segs = gs.slice(0, 5).map(g => ({ k: g.key, r: g.remain }));
   const rest = gs.slice(5).reduce((s, g) => s + g.remain, 0);
   if (rest > 0) segs.push({ k: '其他', r: rest });
-  const bar = '<div class="stack" aria-hidden="true">' + segs.map((s, i) =>
-    '<i class="s' + (i % 3) + '" style="width:' + (s.r / st.remain * 100).toFixed(2) + '%"></i>').join('') + '</div>';
+  // 段色：前五类各一色，与文字行前的色点一一对应；并入的「其他」用中性灰。
+  const tone = s => s.k === '其他' ? 'sx' : 's' + segs.indexOf(s);
+  const bar = '<div class="stack" aria-hidden="true">' + segs.map(s =>
+    '<i class="' + tone(s) + '" style="width:' + (s.r / st.remain * 100).toFixed(2) + '%"></i>').join('') + '</div>';
   return bar + '<div class="comp" title="' + esc(gs.map(g => g.key + ' ' + formatInt(g.remain)).join('\n')) + '">' +
-    segs.map(s => esc(shortReason(s.k)) + ' <b>' + formatInt(s.r) + '</b>').join(' · ') + '</div>';
+    segs.map(s => '<span class="ci"><i class="cd ' + tone(s) + '"></i>' + esc(shortReason(s.k)) + ' <b>' + formatInt(s.r) + '</b></span>').join('') + '</div>';
 }
 
 // creditRow 「积分明细」页的一行。has=false 表示本次进程还没刷新过这个账号：总量来自
@@ -454,30 +622,28 @@ function compHTML(st) {
 function creditRow(a, st, win, has) {
   const cls = a.disabled ? 'off' : a.cooling ? 'cool' : '';
   const pct = a.credits_total > 0 ? Math.min(100, Math.round((a.credits || 0) / a.credits_total * 100)) : 0;
-  const short = a.uid.length > 16 ? a.uid.slice(0, 16) + '…' : a.uid;
-  const muted = 'style="color:var(--ink-3)"';
   const expiring = a.credits_expiring > 0;
   // 快过期列：窗口内就要作废的量；今天就要截止的部分再单独标一行。
   const expCell = expiring
-    ? '<span style="color:var(--warn)"><b>' + formatInt(a.credits_expiring) + '</b></span>' +
-      ((st.buckets.today || 0) > 0 ? '<div class="cellsub warn">含今天截止 ' + formatInt(st.buckets.today) + '</div>' : '')
-    : '<span ' + muted + '>—</span>';
+    ? '<b class="t-warn">' + formatInt(a.credits_expiring) + '</b>'
+    : '<span class="dim">—</span>';
+  // 今天截止的那部分单独标一行；没有时占位，保证各行等高。
+  const todayExp = (st.buckets.today || 0) > 0;
   const expTip = expiring ? formatInt(a.credits_expiring) + ' 分在' + (win || '快过期窗口') + '内截止' : '快过期窗口内没有积分';
-  return '<tr class="' + cls + '" data-u="' + esc(a.uid) + '" title="uid: ' + esc(a.uid) + ' · 点击查看积分明细">' +
-    '<td class="mark" aria-hidden="true"><i></i></td>' +
-    '<td class="who"><div class="nm">' + (a.nickname ? esc(a.nickname) : '<span style="color:var(--ink-3)">未命名</span>') + (a.realm === 'global' ? ' <span class="realm-tag">国际版</span>' : '') + '</div><div class="id">' + esc(short) + '</div></td>' +
-    '<td class="cred" title="剩余 ' + formatInt(a.credits || 0) + ' / 总额 ' + formatInt(a.credits_total || 0) + '（' + pct + '%）"><div class="n">' + formatInt(a.credits || 0) + '<span class="of">/' + formatInt(a.credits_total || 0) + '</span></div><div class="bar"><i style="width:' + pct + '%"></i></div></td>' +
-    '<td class="num" ' + muted + '>' + (has ? formatInt(st.used) : '—') + '</td>' +
-    '<td class="num" title="' + esc(expTip) + '">' + expCell + '</td>' +
-    '<td class="crcomp">' + (has ? compHTML(st) : '<div class="comp">待刷新</div>') + '</td>' +
-    '<td class="num">' + (has ? formatInt(st.live) + ' <span ' + muted + '>/</span> ' + formatInt(st.done) : '—') + '</td>' +
-    '<td class="num" ' + muted + '>' + ago(a.credits_updated_at) + '</td>' +
-    '<td class="acts">' +
-      '<button class="xs ghost" data-a="live" data-u="' + esc(a.uid) + '" title="向上游重查这个账号">刷新</button>' +
+  return '<tr class="' + cls + ' click" data-u="' + esc(a.uid) + '" title="uid: ' + esc(a.uid) + ' · 点击查看积分明细">' +
+    '<td class="who">' + whoCell(a.nickname, a.uid, a.realm) + '</td>' +
+    '<td class="cred" title="剩余 ' + formatInt(a.credits || 0) + ' / 总额 ' + formatInt(a.credits_total || 0) + '（' + pct + '%）"><div class="n">' + formatInt(a.credits || 0) + '<span class="of">/ ' + formatInt(a.credits_total || 0) + '</span></div><div class="bar"><i style="width:' + pct + '%"></i></div></td>' +
+    '<td class="num dim">' + (has ? formatInt(st.used) : '—') + '</td>' +
+    '<td class="num" title="' + esc(expTip) + '">' + expCell +
+      '<div class="cellsub' + (todayExp ? ' warn' : '') + '">' + (todayExp ? '含今天截止 ' + formatInt(st.buckets.today) : '') + '</div></td>' +
+    '<td class="crcomp">' + (has ? compHTML(st) : '<div class="comp dim">待刷新</div>') + '</td>' +
+    '<td class="num">' + (has ? '<b class="strong">' + formatInt(st.live) + '</b> <span class="dim">/ ' + formatInt(st.done) + '</span>' : '<span class="dim">—</span>') + '</td>' +
+    '<td class="num dim">' + ago(a.credits_updated_at) + '</td>' +
+    '<td class="c-acts"><span class="acts">' +
+      '<button class="xs" data-a="live" data-u="' + esc(a.uid) + '" title="向上游重查这个账号">刷新</button>' +
       '<button class="xs primary" data-a="detail" data-u="' + esc(a.uid) + '">明细</button>' +
-    '</td></tr>';
+    '</span></td></tr>';
 }
-
 function renderCredits(d) {
   const accs = d.accounts || [], win = fmtWindow(d.expiring_soon_minutes);
   let rem = 0, tot = 0, exp = 0, used = 0, live = 0, done = 0, today = 0, loaded = 0;
@@ -494,16 +660,65 @@ function renderCredits(d) {
     today += st.buckets.today || 0;
     return creditRow(a, st, win, true);
   }).join('');
-  $('crRemain').textContent = tot > 0 ? formatInt(rem) + ' / ' + formatInt(tot) : formatInt(rem);
+  $('crRemain').textContent = formatInt(rem);
+  $('crRemainTot').textContent = tot > 0 ? '/ ' + formatInt(tot) : '';
   $('crExpiring').textContent = formatInt(exp);
+  // 只有真有快过期积分时才让这张卡转暖色：0 分不是需要被提醒的事。
+  $('crExpiring').closest('.kpi').classList.toggle('warn', exp > 0);
   $('crExpiringK').textContent = win ? win + '内截止' : '快过期';
   $('crToday').textContent = formatInt(today);
+  $('crToday').classList.toggle('t-bad', today > 0);
   $('crUsed').textContent = formatInt(used);
   $('crPacks').textContent = formatInt(live) + ' / ' + formatInt(done);
   $('crLoaded').textContent = loaded + ' / ' + accs.length;
   const pending = accs.length - loaded;
   $('crNote').textContent = pending ? pending + ' 个账号的明细待刷新（本次运行还没查过上游）' : '明细取自最近一次余额刷新';
-  $('crBody').innerHTML = rows || '<tr><td colspan="9"><div class="empty"><div class="big">账号池是空的</div>先在「账号池」页添加账号</div></td></tr>';
+  paintExpiryRing(accs, loaded);
+  $('crBody').innerHTML = rows || '<tr><td colspan="8"><div class="empty"><div class="big">账号池是空的</div>先在「账号池」页添加账号</div></td></tr>';
+}
+
+// BUCKET_STYLE 到期分桶的颜色：越急越暖；30 天以上与无截止时间用中性灰。
+const BUCKET_STYLE = {
+  over: 'var(--bad)', today: 'var(--bad)', d3: 'var(--peach)', d7: 'var(--warn)', d14: 'var(--teal)', d30: 'var(--teal-2)',
+  later: 'var(--line-2)', none: 'var(--line-2)',
+};
+// paintExpiryRing 到期分布环：每根短线是一个生效中的积分包，按截止时间着色、
+// 按紧急程度顺时针排列；包数超过 48 时按比例抽样，环不至于糊成实心。
+// 只读列表接口已带的逐包明细，不打上游。loaded 是已带明细的账号数：一个都
+// 没有时环与图例写「未载入」而不是 0——那不是「没有积分」，是还没查过。
+function paintExpiryRing(accs, loaded) {
+  const now = Date.now(), ticks = [], sums = {};
+  for (const a of accs) {
+    for (const p of (a.packages || [])) {
+      if ((p.remain || 0) <= 0) continue;
+      const k = crBucketOf(pkgMs(p.end_at), now);
+      ticks.push(k);
+      sums[k] = (sums[k] || 0) + (p.remain || 0);
+    }
+  }
+  const order = CR_BUCKETS.map(b => b[0]);
+  ticks.sort((x, y) => order.indexOf(x) - order.indexOf(y));
+  const n = ticks.length, shown = Math.min(n, 48);
+  let svg = '';
+  for (let i = 0; i < shown; i++) {
+    svg += '<rect x="53.5" y="3" width="5" height="13" rx="2.5" fill="' + BUCKET_STYLE[ticks[Math.floor(i * n / shown)]] +
+      '" transform="rotate(' + (i / shown * 360).toFixed(2) + ' 56 56)"/>';
+  }
+  $('crRing').innerHTML = svg;
+  const total = Object.keys(sums).reduce((s, k) => s + sums[k], 0);
+  $('crRingVal').textContent = loaded ? formatInt(total) : '—';
+  // 图例最多五行：14 天以外的几桶并成一行「14 天以后」。环上的短线仍按真实分桶着色。
+  const late = { d14: 1, d30: 1, later: 1, none: 1 };
+  const rows = [
+    ['已过期', sums.over || 0, BUCKET_STYLE.over],
+    ['今天截止', sums.today || 0, BUCKET_STYLE.today],
+    ['3 天内', sums.d3 || 0, BUCKET_STYLE.d3],
+    ['7 天内', sums.d7 || 0, BUCKET_STYLE.d7],
+    ['14 天以后', Object.keys(sums).reduce((s, k) => s + (late[k] ? sums[k] : 0), 0), 'var(--teal)'],
+  ].filter(([, v]) => v > 0);
+  $('crLegend').innerHTML = rows.map(([label, v, c]) =>
+    '<li><i style="background:' + c + '"></i><span>' + label + '</span><b>' + formatInt(v) + '<span class="of">分</span></b></li>'
+  ).join('') || '<li class="dim">' + (loaded ? '暂无生效中的积分包' : '明细还没载入，点「重新读取」查看') + '</li>';
 }
 
 $('btnCreditsReload').onclick = () => loadCredits(false);
@@ -536,7 +751,7 @@ async function openCredit(uid) {
   creditUID = uid;
   crFilter = null; crShowDone = false; crOpen.clear(); crData = null;
   $('crWho').textContent = '';
-  $('crMeta').textContent = '';
+  $('crMetaUid').textContent = ''; $('crMetaTxt').textContent = '';
   $('crDlgBody').innerHTML = '<div class="state"><span class="dots">读取中</span></div>';
   $('btnCrLive').disabled = true;
   $('creditVeil').classList.add('on');
@@ -598,11 +813,12 @@ function renderCreditDialog(keepScroll) {
   const win = fmtWindow(d.expiring_soon_minutes || expSoonMin);
 
   $('crWho').textContent = (d.nickname || String(d.uid || '').slice(0, 16)) + (d.realm === 'global' ? '（国际版）' : '');
-  const meta = ['uid ' + d.uid];
+  $('crMetaUid').textContent = 'uid ' + d.uid;
+  const meta = [];
   meta.push(hasTime(d.credits_updated_at) ? '更新于 ' + ago(d.credits_updated_at) : '本次运行尚未刷新');
   if (d.total_count) meta.push('上游返回 ' + d.total_count + ' 个包');
   if (d.total_dosage) meta.push('TotalDosage ' + formatInt(d.total_dosage));
-  $('crMeta').textContent = meta.join(' · ');
+  $('crMetaTxt').textContent = meta.join(' · ');
 
   if (!pkgs.length) {
     body.innerHTML = '<div class="empty"><div class="big">没有积分包明细</div>上游没有返回这个账号的积分包，可点「从上游刷新」重试</div>';
@@ -613,43 +829,43 @@ function renderCreditDialog(keepScroll) {
   const pct = st.size > 0 ? Math.round(st.remain / st.size * 1000) / 10 : 0;
   const expiring = d.credits_expiring || 0, todayExp = st.buckets.today || 0;
   const summary =
-    '<div class="stats crstats">' +
-      '<div class="stat"><div class="v">' + formatInt(st.remain) + '<span class="of"> / ' + formatInt(st.size) + '</span></div><div class="k">剩余 / 总额 · ' + pct + '%</div></div>' +
-      '<div class="stat"><div class="v">' + formatInt(st.used) + '</div><div class="k">已用</div></div>' +
-      '<div class="stat' + (expiring > 0 ? ' warn' : '') + '"><div class="v">' + formatInt(expiring) + '</div><div class="k">' + esc(win ? win + '内截止' : '快过期') + '</div></div>' +
-      '<div class="stat' + (todayExp > 0 ? ' bad' : '') + '"><div class="v">' + formatInt(todayExp) + '</div><div class="k">今天截止</div></div>' +
-      '<div class="stat good"><div class="v">' + formatInt(st.live) + '</div><div class="k">生效中的包</div></div>' +
-      '<div class="stat"><div class="v">' + formatInt(st.done) + '</div><div class="k">已耗尽 / 失效</div></div>' +
+    '<div class="crstats">' +
+      '<div class="cs"><b>' + formatInt(st.remain) + '<span class="of"> / ' + formatInt(st.size) + '</span></b><span>剩余 / 总额 · ' + pct + '%</span></div>' +
+      '<div class="cs"><b>' + formatInt(st.used) + '</b><span>已用</span></div>' +
+      '<div class="cs' + (expiring > 0 ? ' warn' : '') + '"><b>' + formatInt(expiring) + '</b><span>' + esc(win ? win + '内截止' : '快过期') + '</span></div>' +
+      '<div class="cs' + (todayExp > 0 ? ' bad' : '') + '"><b>' + formatInt(todayExp) + '</b><span>今天截止</span></div>' +
+      '<div class="cs ok"><b>' + formatInt(st.live) + '</b><span>生效中的包</span></div>' +
+      '<div class="cs"><b>' + formatInt(st.done) + '</b><span>已耗尽 / 失效</span></div>' +
     '</div>';
 
   /* 2. 按来源。 */
   const srcRows = st.groups.map(g => {
     const share = st.remain > 0 ? Math.round(g.remain / st.remain * 1000) / 10 : 0;
     const earliest = Number.isFinite(g.earliest)
-      ? fmtDT(g.earliest) + ' <span style="color:var(--ink-3)">' + esc(remainText(g.earliest)) + '</span>'
+      ? fmtDT(g.earliest) + ' <span class="dim">' + esc(remainText(g.earliest)) + '</span>'
       : '—';
-    return '<tr><td class="who"><div class="nm">' + esc(g.key) + '</div><div class="id">' + esc(g.sources.join(' · ') || '—') + '</div></td>' +
-      '<td class="num">' + g.count + ' <span style="color:var(--ink-3)">/ ' + g.live + '</span></td>' +
+    return '<tr><td class="who"><div class="who"><div class="txt"><div class="nm" title="' + esc(g.key) + '">' + esc(g.key) + '</div><div class="id" title="' + esc(g.sources.join(' · ') || '—') + '">' + esc(g.sources.join(' · ') || '—') + '</div></div></div></td>' +
+      '<td class="num"><b class="strong">' + g.count + '</b> <span class="dim">/ ' + g.live + '</span></td>' +
       '<td class="num">' + formatInt(g.size) + '</td>' +
-      '<td class="num" style="color:var(--ink-3)">' + formatInt(g.used) + '</td>' +
-      '<td class="num"><b>' + formatInt(g.remain) + '</b></td>' +
+      '<td class="num dim">' + formatInt(g.used) + '</td>' +
+      '<td class="num"><b class="strong">' + formatInt(g.remain) + '</b></td>' +
       '<td class="cred" title="占该账号剩余积分 ' + share + '%"><div class="n">' + share + '%</div><div class="bar"><i style="width:' + share + '%"></i></div></td>' +
       '<td class="num">' + earliest + '</td></tr>';
   }).join('');
   const sources =
-    '<div class="box crbox"><header><h3>按来源</h3><span class="grow"></span><span class="note">按上游授予原因归并 · 最早截止只看还有剩余的包</span></header>' +
-    '<div class="tbl-wrap"><table class="acc md"><thead><tr><th>来源</th><th>包数 / 生效</th><th>总量</th><th>已用</th><th>剩余</th><th>剩余占比</th><th>最早截止</th></tr></thead><tbody>' +
+    '<div class="card crbox"><header><h3>按来源</h3><span class="grow"></span><span class="note">按上游授予原因归并 · 最早截止只看还有剩余的包</span></header>' +
+    '<div class="tbl-wrap"><table class="acc md"><colgroup><col><col style="width:13%"><col style="width:12%"><col style="width:11%"><col style="width:13%"><col style="width:15%"><col style="width:20%"></colgroup><thead><tr><th>来源</th><th>包数 / 生效</th><th>总量</th><th>已用</th><th>剩余</th><th>剩余占比</th><th>最早截止</th></tr></thead><tbody>' +
     (srcRows || '<tr><td colspan="7"><div class="empty">没有数据</div></td></tr>') + '</tbody></table></div></div>';
 
   /* 3. 到期分布：分桶本身是筛选开关。 */
   const chipCls = k => k === 'over' ? 'overdue' : (k === 'today' || k === 'd3') ? 'urgent' : '';
   const chips = CR_BUCKETS.map(([k, label]) => {
     const n = st.buckets[k] || 0;
-    return '<button class="xs chip' + (n ? ' ' + chipCls(k) : ' zero') + (crFilter === k ? ' on' : '') + '" data-b="' + k +
+    return '<button class="chip' + (n ? ' ' + chipCls(k) : ' zero') + (crFilter === k ? ' on' : '') + '" data-b="' + k +
       '" title="只看' + label + '截止的包">' + label + '<b>' + formatInt(n) + '</b></button>';
   }).join('');
   const buckets =
-    '<div class="box crbox"><header><h3>到期分布</h3><span class="grow"></span><span class="note">按本期截止时间统计剩余积分 · 点击分桶筛选下方明细</span></header>' +
+    '<div class="card crbox"><header><h3>到期分布</h3><span class="grow"></span><span class="note">按本期截止时间统计剩余积分 · 点击分桶筛选下方明细</span></header>' +
     '<div class="crchips">' + chips + '</div></div>';
 
   /* 4. 逐包明细：截止越早越靠前，先看到马上要作废的；没有截止时间的排最后。 */
@@ -667,10 +883,10 @@ function renderCreditDialog(keepScroll) {
     const endCls = !alive ? '' : end < now ? ' exp-over' : end - now < 7 * 86400000 ? ' exp-soon' : '';
     const rt = remainText(end, now);
     return '<tr class="crpkg' + (crOpen.has(i) ? ' open' : '') + '" data-i="' + i + '" title="点击展开上游全部字段">' +
-      '<td class="who"><div class="nm">' + esc(p.reason || p.name || '其他') + '</div><div class="id">' + esc(p.name || '—') + (cyclic ? ' · 周期额度' : '') + '</div></td>' +
+      '<td class="who"><div class="who"><div class="txt"><div class="nm">' + esc(p.reason || p.name || '其他') + '</div><div class="id" title="' + esc((p.name || '—') + (cyclic ? ' · 周期额度' : '')) + '">' + esc(p.name || '—') + (cyclic ? ' · 周期额度' : '') + '</div></div></div></td>' +
       '<td class="num">' + formatInt(p.size || 0) + '</td>' +
-      '<td class="num"><b>' + formatInt(p.remain || 0) + '</b></td>' +
-      '<td class="num" style="color:var(--ink-3)">' + formatInt(p.used || 0) + '</td>' +
+      '<td class="num"><b class="strong">' + formatInt(p.remain || 0) + '</b></td>' +
+      '<td class="num dim">' + formatInt(p.used || 0) + '</td>' +
       '<td class="cred" title="已用 ' + usedPct + '%"><div class="bar"><i style="width:' + usedPct + '%"></i></div></td>' +
       '<td class="num">' + fmtDT(pkgMs(p.created_at)) + '</td>' +
       '<td class="num">' + fmtDT(pkgMs(p.start_at)) + '</td>' +
@@ -681,13 +897,15 @@ function renderCreditDialog(keepScroll) {
       (crOpen.has(i) ? '<tr class="crraw"><td colspan="9">' + rawGrid(p) + '</td></tr>' : '');
   }).join('');
   const packages =
-    '<div class="box crbox"><header><h3>积分包明细 <span class="note">' + shown.length + ' / ' + pkgs.length + '</span></h3><span class="grow"></span>' +
+    '<div class="card crbox"><header><h3>积分包明细 <span class="note">' + shown.length + ' / ' + pkgs.length + '</span></h3><span class="grow"></span>' +
     '<label class="sel-note"><input type="checkbox" id="crShowDone"' + (crShowDone ? ' checked' : '') + '> 显示已耗尽（' + st.done + '）</label></header>' +
-    '<div class="tbl-wrap"><table class="acc md"><thead><tr><th>来源 / 套餐</th><th>总量</th><th>剩余</th><th>已用</th><th>用量</th><th>发放时间</th><th>本期开始</th><th>本期截止</th><th>状态</th></tr></thead><tbody>' +
+    '<div class="tbl-wrap"><table class="acc md"><colgroup><col style="width:24%"><col style="width:8%"><col style="width:9%"><col style="width:8%"><col><col style="width:13%"><col style="width:13%"><col style="width:16%"></colgroup><thead><tr><th>来源 / 套餐</th><th>总量</th><th>剩余</th><th>已用</th><th>用量</th><th>发放时间</th><th>本期开始</th><th>本期截止</th><th>状态</th></tr></thead><tbody>' +
     (pkgRows || '<tr><td colspan="9"><div class="empty">' + (crFilter ? '这个分桶里没有积分包' : '没有生效中的积分包') + '</div></td></tr>') +
     '</tbody></table></div></div>';
 
   body.innerHTML = summary + sources + buckets + packages;
+  // 概览格的说明在窄屏会被省略号截掉，同步一份到 title 供悬停查看。
+  body.querySelectorAll('.cs span').forEach(s => { s.title = s.textContent; });
   if (keepScroll) body.scrollTop = top;
 }
 
@@ -747,26 +965,26 @@ function rawVal(v, k) {
 /* ── 模型 ─────────────────────────────────────────────────────────── */
 async function loadModels() {
   const tb = $('mdBody');
-  tb.innerHTML = '<tr><td colspan="7"><div class="empty">正在向上游查询…</div></td></tr>';
+  tb.innerHTML = '<tr><td colspan="6"><div class="empty">正在向上游查询…</div></td></tr>';
   try {
     const d = await api('models');
     const list = d.models || [];
-    if (!list.length) { tb.innerHTML = '<tr><td colspan="7"><div class="empty">上游未返回模型</div></td></tr>'; return; }
+    if (!list.length) { tb.innerHTML = '<tr><td colspan="6"><div class="empty">上游未返回模型</div></td></tr>'; return; }
     tb.innerHTML = list.map(m => {
       const eff = (m.supported_efforts || []).slice();
       if (m.can_disable_thinking && eff.length && !eff.includes('off')) eff.push('off（可关）');
-      const effs = eff.length ? eff.map(e => '<span class="tag warn">' + esc(e) + '</span>').join(' ')
-        : '<span style="color:var(--ink-3);font-size:12.5px">' + (m.supports_reasoning ? '固定档 · 默认 ' + esc(m.default_effort || '?') : '不支持思考') + '</span>';
-      return '<tr><td class="mark" aria-hidden="true"><i></i></td><td class="who"><div class="nm">' + esc(m.id) + '</div><div class="id">' + esc(m.name || '') + '</div></td>' +
-        '<td class="num">' + (m.credits ? esc(m.credits) : '—') + '</td>' +
-        '<td>' + (m.default_effort ? '<span class="tag ok">' + esc(m.default_effort) + '</span>' : '<span style="color:var(--ink-3)">—</span>') + '</td>' +
-        '<td class="efs" style="white-space:normal">' + effs + '</td>' +
+      const effs = eff.length ? eff.map(e => '<span class="tag mute">' + esc(e) + '</span>').join('')
+        : '<span class="dim">' + (m.supports_reasoning ? '固定档 · 默认 ' + esc(m.default_effort || '?') : '不支持思考') + '</span>';
+      return '<tr><td class="who"><div class="who"><div class="txt"><div class="nm">' + esc(m.id) + '</div><div class="id" title="' + esc(m.name || '') + '">' + esc(m.name || '') + '</div></div></div></td>' +
+        '<td class="num"><b class="strong">' + (m.credits ? esc(m.credits) : '—') + '</b></td>' +
+        '<td>' + (m.default_effort ? '<span class="tag teal">' + esc(m.default_effort) + '</span>' : '<span class="dim">—</span>') + '</td>' +
+        '<td class="efs">' + effs + '</td>' +
         '<td class="num">' + (m.context_length ? Math.round(m.context_length / 1000) + 'K' : '—') + '</td>' +
         '<td class="num">' + (m.max_output_tokens ? Math.round(m.max_output_tokens / 1000) + 'K' : '—') + '</td></tr>';
     }).join('');
     $('mdNote').textContent = list.length + ' 个模型 · 已刷新降级缓存';
   } catch (e) {
-    tb.innerHTML = '<tr><td colspan="7"><div class="empty">' + esc(e.message) + '</div></td></tr>';
+    tb.innerHTML = '<tr><td colspan="6"><div class="empty">' + esc(e.message) + '</div></td></tr>';
   }
 }
 $('btnModels').onclick = loadModels;
@@ -791,9 +1009,9 @@ async function loadLogs() {
         const lvl = /error|失败|错误/.test(e.text) ? ' e' : /warn|冷却|熔断/.test(e.text) ? ' w' : '';
         const t = e.ts ? new Date(e.ts).toLocaleTimeString('zh-CN', { hour12: false }) : '';
         const ch = logCh === 'all' ? '<i class="lch c-' + esc(e.ch) + '">' + ({ task: '任务', chat: '对话', sys: '系统' }[e.ch] || e.ch) + '</i>' : '';
-        return '<span class="ln' + lvl + '">' + ch + esc(t + ' ' + e.text) + '</span>';
+        return '<span class="ln' + lvl + '">' + ch + (t ? '<span class="lt">' + esc(t) + '</span>' : '') + esc(e.text) + '</span>';
       }).join('')
-      : '<span style="color:var(--ink-3)">暂无日志</span>';
+      : '<span class="dim">暂无日志</span>';
     if (logPin && atEnd) box.scrollTop = box.scrollHeight;
     const counts = {};
     for (const e of (d.entries || [])) counts[e.ch] = (counts[e.ch] || 0) + 1;
@@ -936,17 +1154,17 @@ function statsUnavailable(msg) {
   chartPts = [];
   chartPeak = null;
   chartPeakIdx = -1;
-  $('stFailCell').className = 'stat';
+  $('stFailCell').className = 'kpi';
   $('stFailK').textContent = '失败';
   $('chartReadout').textContent = msg;
   $('chartPlot').innerHTML = '';
-  $('chartStrip').innerHTML = '';
+  $('chartGrid').innerHTML = '';
   $('chartScale').innerHTML = '';
   $('chartUnit').textContent = '';
   $('rngNote').textContent = '';
   $('mdStatNote').textContent = '';
   $('acStatNote').textContent = '';
-  const row = '<tr><td colspan="6"><div class="empty"><div class="big">统计不可用</div>' + esc(msg) + '</div></td></tr>';
+  const row = '<tr><td colspan="5"><div class="empty"><div class="big">统计不可用</div>' + esc(msg) + '</div></td></tr>';
   $('mdStatBody').innerHTML = row;
   $('acStatBody').innerHTML = row;
 }
@@ -975,7 +1193,7 @@ function renderStats(d, animate) {
   // 平均速率：区间聚合吞吐（生成 token / 累计耗时），无数据时显示 "—"。
   if (t.avg_tokens_per_sec > 0) setNum($('stRate'), t.avg_tokens_per_sec, 'rate');
   else { $('stRate').textContent = '—'; delete $('stRate').dataset.to; }
-  $('stFailCell').className = 'stat' + (failed > 0 ? ' bad' : '');
+  $('stFailCell').className = 'kpi' + (failed > 0 ? ' bad' : '');
   $('stFailK').textContent = failed > 0 && reqs > 0
     ? '失败 · 成功率 ' + (t.success_rate * 100).toFixed(1) + '%'
     : '失败';
@@ -997,11 +1215,38 @@ function renderStats(d, animate) {
   if (animate) playStatsIntro();
 }
 
-// chartPeak 当前图上的峰值点（给整张图一个量级参照，无刻度的柱图读不出大小）。
+// niceStep 纵轴刻度步长：把峰值罩进「1 / 2 / 2.5 / 5 × 10^n」的整齐刻度，
+// 四格正好压住最高的柱——没有刻度的柱图读不出量级。
+function niceStep(max) {
+  const raw = max / 4, mag = Math.pow(10, Math.floor(Math.log10(raw)));
+  const r = raw / mag;
+  return (r <= 1 ? 1 : r <= 2 ? 2 : r <= 2.5 ? 2.5 : r <= 5 ? 5 : 10) * mag;
+}
+
+// linePath 请求次数的折线（Catmull-Rom 转三次贝塞尔）：落在与柱同一套列轨道上。
+// 画布是 1000×1000 的 viewBox 配 preserveAspectRatio="none"，描边靠
+// vector-effect 保持等宽；控制点夹在 [0, 1000] 内，免得零值处垂到轴下。
+function linePath(pts, maxR, draw) {
+  const n = pts.length;
+  if (n < 2) return '';
+  const clamp = v => Math.max(0, Math.min(1000, v)).toFixed(1);
+  const P = pts.map((p, i) => [((i + .5) / n) * 1000, 1000 - Math.round((p.requests || 0) / maxR * 1000)]);
+  let d = 'M' + P[0][0].toFixed(1) + ' ' + P[0][1];
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = P[Math.max(0, i - 1)], p1 = P[i], p2 = P[i + 1], p3 = P[Math.min(n - 1, i + 2)];
+    d += 'C' + (p1[0] + (p2[0] - p0[0]) / 6).toFixed(1) + ' ' + clamp(p1[1] + (p2[1] - p0[1]) / 6) + ' ' +
+         (p2[0] - (p3[0] - p1[0]) / 6).toFixed(1) + ' ' + clamp(p2[1] - (p3[1] - p1[1]) / 6) + ' ' + p2[0].toFixed(1) + ' ' + p2[1];
+  }
+  // 入场时让折线从头画到尾（.draw 走 stroke-dashoffset）；reduced-motion 下不挂这个类，
+  // 否则动画被媒体查询关掉后线会永远停在「未画出」。
+  return '<svg class="poly' + (draw && !reduceMotion.matches ? ' draw' : '') + '" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"><path d="' + d + '"/></svg>';
+}
+
+// chartPeak 当前图上的峰值点（给整张图一个量级参照）。
 // 状态本身声明在文件顶部的状态区，这里只消费。
 function renderChart(d, animate) {
   const pts = d.series || [];
-  const plot = $('chartPlot'), strip = $('chartStrip'), scale = $('chartScale');
+  const plot = $('chartPlot'), scale = $('chartScale');
   chartPts = pts;
   chartPeak = null;
   const maxT = Math.max(1, ...pts.map(p => p.total_tokens || 0));
@@ -1019,32 +1264,40 @@ function renderChart(d, animate) {
     };
   }
 
-  plot.innerHTML = pts.map((p, i) => {
-    const tok = p.total_tokens || 0;
-    const h = tok > 0 ? Math.max(3, Math.round(tok / maxT * 100)) : 0;
-    const cls = 'col' + (tok > 0 ? '' : ' zero') + (i === chartPeakIdx ? ' peak' : '');
-    return '<div class="' + cls + '" data-i="' + i + '" tabindex="0" aria-label="' +
-      esc(pointSegs(d, i).join(' · ')) + '" style="--h:' + h + '%"><i class="fill"></i></div>';
-  }).join('');
+  // 纵轴：四道网格线 + 五个刻度（0 在轴线，最上一格罩住峰值）。
+  const step = niceStep(maxT), top = step * 4;
+  $('chartGrid').innerHTML = [4, 3, 2, 1, 0].map(i =>
+    '<span class="ylab" style="top:' + (4 - i) * 25 + '%">' + (i ? formatTokenCount(step * i) : '0') + '</span>').join('');
 
-  strip.innerHTML = pts.map(p => {
+  // 每列自带悬停读数（.tip）；折线整图一条，垫在列之下、点之上。
+  plot.innerHTML = linePath(pts, maxR, animate) + pts.map((p, i) => {
+    const tok = p.total_tokens || 0;
+    const h = tok > 0 ? Math.max(1, Math.round(tok / top * 100)) : 0;
     const r = p.requests || 0;
-    const h = r > 0 ? Math.max(8, Math.round(r / maxR * 100)) : 0;
-    return '<div class="col-r"><i class="r' + (r > 0 ? '' : ' zero') + '" style="--r:' + h + '%"></i></div>';
+    const cls = 'col' + (tok > 0 ? '' : ' zero') + (i === chartPeakIdx ? ' peak' : '');
+    const seg = pointSegs(d, i);
+    return '<div class="' + cls + '" data-i="' + i + '" tabindex="0" aria-label="' + esc(seg.join(' · ')) + '" style="--h:' + h + '%;--y:' + Math.round(r / maxR * 100) + '%">' +
+      '<i class="fill"></i>' +
+      (r > 0 ? '<span class="pt"></span>' : '') +
+      '<div class="tip"><div class="tl">' + esc(seg[0]) + '</div>' +
+        '<div class="tr"><span>用量</span><b>' + formatTokenCount(tok) + '</b></div>' +
+        '<div class="tr"><span>请求</span><b>' + formatInt(r) + '</b></div>' +
+        (p.failed ? '<div class="tr"><span>失败</span><b>' + formatInt(p.failed) + '</b></div>' : '') +
+      '</div></div>';
   }).join('');
 
   // 刻度：按列数取约 7 个位置（24 小时取每 3 小时）。末尾必标，但若离前一个标签
   // 太近就跳过它——窄屏上两个标签贴在一起比少一个标签难读得多。
   const n = pts.length;
-  const step = n > 12 ? Math.ceil(n / 7) : 1;
+  const stepN = n > 12 ? Math.ceil(n / 7) : 1;
   scale.innerHTML = pts.map((p, i) => {
     const label = d.unit === 'hour' ? p.key : mdOf(p.key);
     if (i === n - 1) return '<span>' + esc(label) + '</span>';
-    if (i % step || (n - 1 - i) < step * 0.6) return '<span></span>';
+    if (i % stepN || (n - 1 - i) < stepN * 0.6) return '<span></span>';
     return '<span>' + esc(label) + '</span>';
   }).join('');
 
-  // 入场起点：柱体与量条先压到 0（在首帧渲染前设好，避免"先满高再缩回"的闪跳）。
+  // 入场起点：柱体先压到 0（在首帧渲染前设好，避免"先满高再缩回"的闪跳）。
   const fills = plot.querySelectorAll('.fill');
   if (animate) fills.forEach(f => f.style.transform = 'scaleY(0)');
 
@@ -1106,7 +1359,7 @@ function paintStatFinals() {
 // statNumEls 统计页上参与"滚动"的数字（观测条 + 累计头条），其余表格数字不参与
 // 动效——表格每 5 秒重绘一次，跟着跳数字会让人没法读。
 function statNumEls() {
-  return [...$('view-stats').querySelectorAll('.stat .v')]
+  return [...$('view-stats').querySelectorAll('.kpi-val b')]
     .concat([$('ltTotal'), $('ltPrompt'), $('ltCompletion'), $('ltRequests'), $('ltAccounts')]);
 }
 
@@ -1149,35 +1402,30 @@ function playStatsIntro() {
 function renderStatTables(d) {
   const models = d.by_model || [];
   const accounts = d.by_account || [];
-  $('mdStatBody').innerHTML = models.length ? models.map(m => {
+  const rank = i => '<span class="rank' + (i === 0 ? ' top' : '') + '" aria-hidden="true">' + (i + 1) + '</span>';
+  $('mdStatBody').innerHTML = models.length ? models.map((m, i) => {
     const pct = Math.round((m.share || 0) * 1000) / 10;
-    return '<tr><td class="mark" aria-hidden="true"></td>' +
-      '<td class="who"><div class="nm">' + esc(m.key) + '</div></td>' +
-      '<td class="num">' + formatTokenCount(m.total_tokens || 0) + '</td>' +
+    return '<tr><td class="who"><div class="who">' + rank(i) + '<div class="txt"><div class="nm">' + esc(m.key) + '</div></div></div></td>' +
+      '<td class="num"><b class="strong">' + formatTokenCount(m.total_tokens || 0) + '</b></td>' +
       '<td class="cred" title="占区间总量 ' + pct + '%"><div class="n">' + pct + '%</div>' +
       '<div class="bar"><i style="width:' + pct + '%"></i></div></td>' +
       '<td class="num">' + formatInt(m.requests) + '</td>' +
-      '<td class="num" style="color:var(--ink-3)">' + formatTokenCount(m.prompt_tokens || 0) + ' / ' + formatTokenCount(m.completion_tokens || 0) + '</td></tr>';
-  }).join('') : '<tr><td colspan="6"><div class="empty">区间内没有调用记录</div></td></tr>';
+      '<td class="num dim">' + formatTokenCount(m.prompt_tokens || 0) + ' / ' + formatTokenCount(m.completion_tokens || 0) + '</td></tr>';
+  }).join('') : '<tr><td colspan="5"><div class="empty">区间内没有调用记录</div></td></tr>';
   $('mdStatNote').textContent = models.length ? models.length + ' 个模型' : '';
 
-  $('acStatBody').innerHTML = accounts.length ? accounts.map(a => {
+  $('acStatBody').innerHTML = accounts.length ? accounts.map((a, i) => {
     const pct = Math.round((a.share || 0) * 1000) / 10;
-    const name = a.label ? esc(a.label) : '<span style="color:var(--ink-3)">未命名</span>';
-    const short = a.key.length > 16 ? a.key.slice(0, 16) + '…' : a.key;
-    return '<tr><td class="mark" aria-hidden="true"></td>' +
-      '<td class="who" title="uid: ' + esc(a.key) + '"><div class="nm">' + name + '</div>' +
-      '<div class="id">' + esc(short) + '</div></td>' +
-      '<td class="num">' + formatTokenCount(a.total_tokens || 0) + '</td>' +
+    return '<tr><td class="who" title="uid: ' + esc(a.key) + '">' + whoCell(a.label, a.key, '', rank(i)) + '</td>' +
+      '<td class="num"><b class="strong">' + formatTokenCount(a.total_tokens || 0) + '</b></td>' +
       '<td class="cred" title="占区间总量 ' + pct + '%"><div class="n">' + pct + '%</div>' +
       '<div class="bar"><i style="width:' + pct + '%"></i></div></td>' +
       '<td class="num">' + formatInt(a.requests) + '</td>' +
-      '<td class="num" style="color:' + (a.failed ? 'var(--bad)' : 'var(--ink-3)') + '">' + formatInt(a.failed) + '</td></tr>';
-  }).join('') : '<tr><td colspan="6"><div class="empty">区间内没有调用记录</div></td></tr>';
+      '<td class="num ' + (a.failed ? 't-bad strong' : 'dim') + '">' + formatInt(a.failed) + '</td></tr>';
+  }).join('') : '<tr><td colspan="5"><div class="empty">区间内没有调用记录</div></td></tr>';
   $('acStatNote').textContent = accounts.length ? accounts.length + ' 个账号' : '';
 }
 
-/* ── 配置 ─────────────────────────────────────────────────────────── */
 const CFG_MAP = {
   listen: ['listen'], api_key: ['api_key'],
   checkin_hours: ['schedule', 'checkin_hours'], checkin_enabled: ['schedule', 'checkin_enabled'],
@@ -1209,7 +1457,9 @@ async function loadConfig() {
   try {
     const d = await api('config');
     cfgLoaded = d.config;
+    apiListen = (d.config && d.config.listen) || '';
     $('cfgPath').textContent = d.path || '';
+    $('cfgPathNote').title = d.path ? '当前生效的配置文件：' + d.path : '';   // 路径过长被省略时可悬停看全
     const f = $('cfgForm');
     for (const [name, path] of Object.entries(CFG_MAP)) {
       const el = f.elements[name];
@@ -1220,6 +1470,7 @@ async function loadConfig() {
       else el.value = v == null ? '' : v;
     }
     $('cfgNote').textContent = '';
+    renderApiAddr();
   } catch (e) { toast('读取配置失败：' + e.message, 'err'); }
 }
 function collectConfig() {
@@ -1317,11 +1568,20 @@ function closeAdd() { stopPoll(); loginState = null; $('addVeil').classList.remo
 $('btnCloseAdd').onclick = closeAdd;
 $('btnStartLogin').onclick = startAddLogin;
 $('btnOpenUrl').onclick = () => open($('addUrl').textContent, '_blank');
-$('btnCopyUrl').onclick = () => navigator.clipboard.writeText($('addUrl').textContent)
-  .then(() => toast('链接已复制', 'ok'), () => toast('复制失败，请手动选择复制', 'err'));
+$('btnCopyUrl').onclick = () => copyText($('addUrl').textContent)
+  .then(ok => toast(ok ? '链接已复制' : '复制失败，请手动选择复制', ok ? 'ok' : 'err'));
 
 /* ── 顶部动作 ─────────────────────────────────────────────────────── */
 $('btnAdd').onclick = openAdd;
+// 积分池卡的角钮：去「积分明细」页（与点侧栏导航等价）。
+$('poolGo').onclick = () => { go('credits'); history.replaceState(null, '', '#credits'); };
+// Esc 关闭弹层。密钥门除外——那是进入面板的前置，只能输对密钥通过。
+addEventListener('keydown', ev => {
+  if (ev.key !== 'Escape') return;
+  if ($('creditVeil').classList.contains('on')) closeCredit();
+  else if ($('taskVeil').classList.contains('on')) closeTasks();
+  else if ($('addVeil').classList.contains('on')) closeAdd();
+});
 $('btnRefresh').onclick = async () => {
   const b = $('btnRefresh');
   b.disabled = true; b.textContent = '刷新中…';
@@ -1467,12 +1727,11 @@ async function loadTasks() {
         : '<button class="xs" data-t="accept" data-c="' + esc(t.task_code) + '">接受</button>';
       // 操作指引（description/task_desc）挂 title 提示：如何完成交给用户看
       const tip = [t.title, t.task_desc || t.description, t.jump_url ? '跳转：' + t.jump_url : ''].filter(Boolean).join('\n');
-      return '<tr title="' + esc(tip) + '"><td class="mark" aria-hidden="true"><i></i></td>' +
-        '<td class="who"><div class="nm">' + esc(t.title || t.task_code) + '</div><div class="id">' + esc(t.task_code) + (t.tag ? ' · ' + esc(t.tag) : '') + '</div></td>' +
-        '<td class="num">' + esc(prog) + '</td>' +
+      return '<tr title="' + esc(tip) + '"><td class="who"><div class="who"><div class="txt"><div class="nm">' + esc(t.title || t.task_code) + '</div><div class="id" title="' + esc(t.task_code + (t.tag ? ' · ' + t.tag : '')) + '">' + esc(t.task_code) + (t.tag ? ' · ' + esc(t.tag) : '') + '</div></div></div></td>' +
+        '<td class="num"><b class="strong">' + esc(prog) + '</b></td>' +
         '<td class="num">' + esc(reward) + '</td>' +
         '<td>' + badge + '</td>' +
-        '<td class="acts">' + acted + '</td></tr>';
+        '<td class="c-acts"><span class="acts">' + acted + '</span></td></tr>';
     }).join('');
     st.hidden = true;
     tb.hidden = false;
@@ -1536,6 +1795,9 @@ $('btnScanAll').onclick = async () => {
 // renderLevelTasks 渲染「等级任务」只读区块（"养虾"系列）。
 // 与成长任务是两套独立清单：没有 progress/reward 字段，status 恒为 available，
 // 完成度只能看 profile 的 level/completed。这里只展示，不提供任何操作按钮。
+// renderLevelTasks 渲染「等级任务」只读区块（"养虾"系列）。
+// 与成长任务是两套独立清单：没有 progress/reward 字段，status 恒为 available，
+// 完成度只能看 profile 的 level/completed。这里只展示，不提供任何操作按钮。
 function renderLevelTasks(d) {
   const list = $('lvList'), state = $('lvState'), note = $('lvNote');
   const accts = (d.accounts || []).filter(a => (a.level_tasks || []).length || a.level_profile);
@@ -1553,22 +1815,27 @@ function renderLevelTasks(d) {
     done += (p.completed || 0);
     const title = (p.level_name || '').trim();
     lvText.push((a.nickname || a.uid.slice(0, 8)) + ' L' + (p.level ?? '?') + (title ? ' ' + title : ''));
+    const fin = p.completed ?? '?', full = p.total ?? tasks.length;
+    const pct = full && fin !== '?' ? Math.min(100, Math.round(fin / full * 100)) : 0;
     const rows = tasks.map(t =>
       '<div class="lvrow" title="' + esc(t.description || '') + '">' +
         '<span class="code">' + esc(t.code) + '</span>' +
         '<span class="t">' + esc(t.title || t.code) + '</span>' +
         '<span class="lvl">' + esc(t.level_name || '—') + '</span>' +
-        '<span class="st">' + esc(t.status || '—') + '</span>' +
+        (t.status === 'completed' ? '<span class="tag ok">已完成</span>' : '<span class="tag mute">' + esc(t.status || '—') + '</span>') +
       '</div>').join('');
-    return '<div class="qgroup"><header><span class="nm">' + esc(a.nickname || a.uid.slice(0, 12)) + '</span>' +
-      '<span class="cnt">L' + esc(String(p.level ?? '?')) + (title ? ' ' + esc(title) : '') +
-      ' · 已完成 ' + esc(String(p.completed ?? '?')) + '/' + esc(String(p.total ?? tasks.length)) + '</span></header>' +
-      '<div class="lvhead"><span>任务码</span><span>说明</span><span>等级</span><span>状态</span></div>' +
-      rows + '</div>';
+    return '<div class="lvgroup"><header>' +
+      '<div class="who"><span class="av sm" aria-hidden="true">' + avatarGlyph(a.nickname) + '</span><span class="nm">' + esc(a.nickname || a.uid.slice(0, 12)) + '</span></div>' +
+      '<span class="tag teal">Lv.' + esc(String(p.level ?? '?')) + (title ? ' ' + esc(title) : '') + '</span>' +
+      '<span class="lvprog"><i style="width:' + pct + '%"></i></span>' +
+      '<span class="cnt">已完成 ' + esc(String(fin)) + ' / ' + esc(String(full)) + '</span>' +
+      '</header>' + rows + '</div>';
   }).join('');
   $('lvList').innerHTML = groups;
   note.textContent = lvText.slice(0, 3).join(' · ') + (lvText.length > 3 ? ' …' : '');
 }
+// 空态里的那个按钮与卡头的「扫描待办」是同一个动作。
+$('btnScanEmpty').onclick = () => $('btnScanAll').click();
 $('btnRunQueue').onclick = async () => {
   const conc = Number($('qcConc').value) || 1;
   if (!confirm('扫描全部账号待办并排队执行（账号并发 ' + conc + '，账号内串行）。\n含真实对话的任务耗时较长，确认继续？')) return;
@@ -1659,20 +1926,22 @@ function renderQueue(groups, progress, emptyTitle, emptyDesc) {
     g.rows.forEach(r => { if (counts[r.kind] != null) counts[r.kind]++; });
     const actionable = g.rows.filter(r => r.kind === 'growth' || r.kind === 'claim_only').length;
     const cnt = actionable ? (actionable + ' 项可执行') : (g.rows.length + ' 项（均需人工/已过期）');
-    return '<div class="qgroup"><header><span class="nm">' + esc(g.nick || g.uid.slice(0, 12)) + '</span><span class="cnt">' + cnt + '</span></header>' +
+    return '<div class="qgroup"><header><span class="av sm" aria-hidden="true">' + avatarGlyph(g.nick) + '</span><span class="nm">' + esc(g.nick || g.uid.slice(0, 12)) + '</span><span class="cnt">' + cnt + '</span></header>' +
       g.rows.map(qrowHTML).join('') + '</div>';
   }).join('');
-  // 统计条：只显示有内容的类别，全零时不占位。
+  // 四格计数 + 分段条纹：四类都列出（0 也是信息——「没有能跑的」要一眼看见），
+  // 条纹按各类占比切分。
   const stats = [
-    ['auto', counts.growth, '可自动完成'],
-    ['claim', counts.claim_only, '待领奖'],
-    ['manual', counts.manual, '需人工'],
-    ['expired', counts.expired, '已过期'],
-  ].filter(([, n]) => n > 0)
-    .map(([cls, n, label]) => '<span class="qs ' + cls + '"><i></i><b>' + n + '</b>' + label + '</span>')
-    .join('');
-  $('qcStats').innerHTML = stats;
-  $('qcStats').hidden = !stats;
+    ['growth', counts.growth, '可自动完成', 'var(--teal)'],
+    ['claim_only', counts.claim_only, '待领奖', 'var(--warn)'],
+    ['manual', counts.manual, '需人工', 'var(--ink-3)'],
+    ['expired', counts.expired, '已过期', 'var(--line-2)'],
+  ];
+  $('qcStats').innerHTML =
+    '<div class="split-nums">' + stats.map(([, n, label, c]) =>
+      '<div class="sn" style="--c:' + c + '"><b>' + n + '</b><span>' + label + ' · ' + Math.round(n / total * 100) + '%</span></div>').join('') + '</div>' +
+    '<div class="segbar" aria-hidden="true">' + stats.map(([, n, , c]) => '<i style="flex:' + n + ';--c:' + c + '"></i>').join('') + '</div>';
+  $('qcStats').hidden = false;
   $('qcSummary').textContent = total + ' 项';
   updateProgress(progress);
 }

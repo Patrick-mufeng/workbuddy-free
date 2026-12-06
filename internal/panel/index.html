@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="zh-CN" data-theme="dark">
+<html lang="zh-CN" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,670 +10,944 @@
      注释里出现同样会被判为内联脚本。
      Patrick优化 -->
 <title>workbuddy-free · 控制台</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%230b0e14'/%3E%3Cg fill='%232ad4e8'%3E%3Crect x='3' y='1' width='2' height='1'/%3E%3Crect x='11' y='1' width='2' height='1'/%3E%3Crect x='2' y='2' width='4' height='1'/%3E%3Crect x='10' y='2' width='4' height='1'/%3E%3Crect x='2' y='3' width='12' height='1'/%3E%3Crect x='1' y='4' width='14' height='3'/%3E%3Crect x='1' y='7' width='3' height='2'/%3E%3Crect x='6' y='7' width='4' height='2'/%3E%3Crect x='12' y='7' width='3' height='2'/%3E%3Crect x='1' y='9' width='14' height='1'/%3E%3Crect x='1' y='10' width='6' height='1'/%3E%3Crect x='9' y='10' width='6' height='1'/%3E%3Crect x='1' y='11' width='14' height='1'/%3E%3Crect x='2' y='12' width='12' height='1'/%3E%3Crect x='3' y='13' width='10' height='1'/%3E%3Crect x='4' y='14' width='8' height='1'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%23174E4F'/%3E%3Cg fill='%23fff'%3E%3Crect x='3' y='1' width='2' height='1'/%3E%3Crect x='11' y='1' width='2' height='1'/%3E%3Crect x='2' y='2' width='4' height='1'/%3E%3Crect x='10' y='2' width='4' height='1'/%3E%3Crect x='2' y='3' width='12' height='1'/%3E%3Crect x='1' y='4' width='14' height='3'/%3E%3Crect x='1' y='7' width='3' height='2'/%3E%3Crect x='6' y='7' width='4' height='2'/%3E%3Crect x='12' y='7' width='3' height='2'/%3E%3Crect x='1' y='9' width='14' height='1'/%3E%3Crect x='1' y='10' width='6' height='1'/%3E%3Crect x='9' y='10' width='6' height='1'/%3E%3Crect x='1' y='11' width='14' height='1'/%3E%3Crect x='2' y='12' width='12' height='1'/%3E%3Crect x='3' y='13' width='10' height='1'/%3E%3Crect x='4' y='14' width='8' height='1'/%3E%3C/g%3E%3C/svg%3E">
 <style>
-/* ── 设计令牌：PIXEL OPS ────────────────────────────────────────────────
-   像素终端语言：深蓝黑底 + 单一青色强调（仅交互），直角、硬投影（位移块而非
-   模糊）、2px 描边、网格底纹与 CRT 扫描线。等宽字体贯穿全站（像素终端的核心
-   信号），tabular-nums 对齐所有观测值。
+/* ── 设计令牌 ─────────────────────────────────────────────────────────
+   视觉语言：灰底浮白卡。浅灰画布上漂浮白色圆角卡，墨绿（主色）只给主按钮、
+   当前导航与深色强调卡；绿 / 黄 / 红只表达状态，不做装饰。
+   色板、字号、圆角、动效时长与曲线全部集中在 :root，深色主题只覆盖这里。
    注意：CSP 的 default-src 'none' 使 font-src 也为 none——不得引入任何外部或
-   内嵌字体，像素感全部由系统等宽字体 + CSS 绘制（直角/硬投影/dither）达成。 */
+   内嵌字体，只能用系统字体栈（--font / --mono）。 */
 :root {
-  color-scheme: dark;
-  /* 表面分层 */
-  --bg: #0b0e14; --surface: #11161f; --surface-2: #171d28; --raise: #1d2533;
-  --line: #2d3849; --line-soft: #212a38;
-  /* 文字三层 */
-  --ink: #dce7f2; --ink-2: #94a5ba; --ink-3: #61738a;
-  /* 唯一装饰强调色 + 语义色（语义只给状态） */
-  --accent: #2ad4e8; --accent-ink: #04161a; --accent-soft: rgba(42,212,232,.12);
-  --ok: #46d67f; --ok-soft: rgba(70,214,127,.12);
-  --warn: #f5b544; --warn-soft: rgba(245,181,68,.12);
-  --bad: #ff5d6c; --bad-soft: rgba(255,93,108,.12);
-  --inset: rgba(0,0,0,.28);
-  /* 硬投影：无模糊的位移块，像素风的骨架 */
-  --shadow: 4px 4px 0 0 rgba(0,0,0,.5);
-  --shadow-sm: 3px 3px 0 0 rgba(0,0,0,.45);
-  --shadow-lg: 8px 8px 0 0 rgba(0,0,0,.6);
-  /* 底纹与扫描线 */
-  --grid: rgba(42,212,232,.045);
-  --grid-step: 34px;
-  --scan: rgba(0,0,0,.24);
-  --scan-opacity: .5;
-  /* 字体：全等宽（无外部字体可用，见上方 CSP 注记） */
-  --mono: ui-monospace, "Cascadia Mono", "JetBrains Mono", "SF Mono", Consolas, "Courier New", monospace;
-  --sans: var(--mono);
-  /* z 轴刻度：集中声明，避免散落的魔法数字 */
-  --z-sticky: 20; --z-veil: 60; --z-toast: 90; --z-fx: 200;
-}
-[data-theme="light"] {
   color-scheme: light;
-  --bg: #e9edf3; --surface: #ffffff; --surface-2: #f1f4f9; --raise: #ffffff;
-  --line: #b7c2d3; --line-soft: #d9e1ea;
-  --ink: #0c1119; --ink-2: #43536a; --ink-3: #78899e;
-  --accent: #0b7f96; --accent-ink: #ffffff; --accent-soft: rgba(11,127,150,.1);
-  --ok: #0f7a48; --ok-soft: rgba(15,122,72,.1);
-  --warn: #96600a; --warn-soft: rgba(150,96,10,.1);
-  --bad: #c02b34; --bad-soft: rgba(192,43,52,.09);
-  --inset: rgba(12,17,25,.06);
-  --shadow: 4px 4px 0 0 rgba(12,17,25,.16);
-  --shadow-sm: 3px 3px 0 0 rgba(12,17,25,.14);
-  --shadow-lg: 8px 8px 0 0 rgba(12,17,25,.2);
-  --grid: rgba(11,127,150,.06);
-  --scan-opacity: 0; /* 浅色下关掉扫描线：白底叠加暗线会脏 */
+  /* 主色 */
+  --teal: #174E4F;        /* 主按钮 / 当前导航 / 深色强调卡 */
+  --teal-2: #1D5D5E;      /* 主色悬停 */
+  --teal-3: #123F40;      /* 深色卡上的内嵌圆钮 */
+  --teal-ink: #174E4F;    /* 主色文字（深色主题下换亮阶） */
+  --teal-soft: #E3EEED;   /* 主色淡底 */
+  --r1: #174E4F; --r2: #2F7273; --r3: #5A9292; --r4: #8FB8B8; --r5: #C3D9D9;  /* 主色明度阶 */
+  /* 中性色 */
+  --bg: #F3F4F6;          /* 画布 / 卡内凹槽 */
+  --shell: #FFFFFF;       /* 外壳 */
+  --card: #FFFFFF;        /* 卡片 */
+  --hover: #F5F6F7;       /* 行与按钮的悬停底 */
+  --line: #E5E7EB;        /* 分隔线 */
+  --line-2: #D1D5DC;      /* 描边 */
+  --ink: #000000; --ink-2: #646C7C; --ink-3: #99A1AF;
+  /* 语义色：* 用于填充（点 / 条 / 环），*-ink 是同色深阶——规范里的亮绿亮黄
+     在白底上只有 3.2:1 与 1.5:1，小字必须换深阶才读得清。 */
+  --ok: #00A63E; --warn: #FCC800; --bad: #E7000B;
+  --ok-ink: #067A2E; --warn-ink: #8A6200; --bad-ink: #C9000B;
+  --ok-soft: #E4F5E9; --warn-soft: #FFF6D3; --bad-soft: #FDE7E8;
+  --ok-bright: #2FD46A; --bad-bright: #FF6B6E;  /* 深色卡上的弧与点 */
+  --raised: #FFFFFF;       /* 浮在灰底上的选中态 */
+  /* KPI 图标圈的粉彩：每个指标一种淡色，只出现在图标圈里 */
+  --sky: #2E90C8; --sky-soft: #E0F0F8; --sky-ink: #1B6FA3;
+  --violet: #6E62B9; --violet-soft: #ECE9F8; --violet-ink: #574CA0;
+  --peach: #E8833A; --peach-soft: #FDEBDC; --peach-ink: #A8551A;
+  --bar-a: #B7C9CA; --bar-b: #EDF0F0;  /* 柱体渐变（上深下浅） */
+  --shadow: 0 1px 2px rgba(16,24,40,.04), 0 1px 3px rgba(16,24,40,.03);
+  --shadow-pop: 0 18px 40px rgba(16,24,40,.16), 0 4px 10px rgba(16,24,40,.06);
+  --veil: rgba(11,23,24,.46);
+  /* 圆角 */
+  --r-shell: 18px; --r-well: 14px; --r-card: 14px; --r-ctl: 10px; --r-sm: 8px;
+  /* 动效四档：即时反馈 100 / 状态确认 150 / 进入 220 / 跨屏 280 */
+  --t-fast: 100ms; --t-base: 150ms; --t-enter: 220ms; --t-view: 280ms;
+  --ease: cubic-bezier(.2, 0, 0, 1); --ease-in: cubic-bezier(.4, 0, 1, 1);
+  /* 字体：全站只用一套无衬线，数字开 tabular 对齐观测值 */
+  --font: "Segoe UI", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --mono: "Cascadia Mono", Consolas, "SF Mono", Menlo, monospace;
+  --z-sticky: 20; --z-veil: 60; --z-toast: 90;
 }
+[data-theme="dark"] {
+  color-scheme: dark;
+  --teal: #1E6062; --teal-2: #257274; --teal-3: rgba(255,255,255,.1);
+  --teal-ink: #86D5CC; --teal-soft: rgba(134,213,204,.13);
+  --r1: #86D5CC; --r2: #63B3AC; --r3: #438F8C; --r4: #33706F; --r5: #2A5656;
+  --bg: #0D1314; --shell: #151C1D; --card: #161E1F; --hover: #1B2525;
+  --line: #242F30; --line-2: #34403F;
+  --ink: #F2F5F5; --ink-2: #A6B2B2; --ink-3: #6F7C7C;
+  --ok: #22C55E; --warn: #FACC15; --bad: #FF5252;
+  --ok-ink: #5BDF8A; --warn-ink: #FBD85A; --bad-ink: #FF8A8C;
+  --ok-soft: rgba(34,197,94,.15); --warn-soft: rgba(250,204,21,.14); --bad-soft: rgba(255,82,82,.15);
+  --raised: #273231;
+  --sky-soft: rgba(46,144,200,.2); --sky-ink: #7CC4EE; --violet-soft: rgba(110,98,185,.24); --violet-ink: #B9AFF0;
+  --peach-soft: rgba(232,131,58,.17); --peach-ink: #F5A870;
+  --bar-a: #3C5A5B; --bar-b: #1E2A2A;
+  --shadow: 0 1px 2px rgba(0,0,0,.35);
+  --shadow-pop: 0 18px 40px rgba(0,0,0,.55), 0 4px 10px rgba(0,0,0,.3);
+  --veil: rgba(0,0,0,.62);
+}
+
 * { box-sizing: border-box; margin: 0; padding: 0; }
 [hidden] { display: none !important; }
 html, body { height: 100%; }
 body {
-  background: var(--bg); color: var(--ink); font: 13px/1.6 var(--mono);
-  -webkit-font-smoothing: antialiased;
+  /* 画布固定在视口内：页面本身不滚动，滚动发生在表格与卡片内部 */
+  background: var(--bg); color: var(--ink); overflow: hidden;
+  font: 400 13.5px/1.5 var(--font);
+  -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
 }
-/* 全屏纹理层：网格 + 扫描线，永远置顶且不拦截事件（z 用刻度令牌）。 */
-body::before {
-  content: ""; position: fixed; inset: 0; z-index: var(--z-fx); pointer-events: none;
-  background-image:
-    linear-gradient(var(--grid) 1px, transparent 1px),
-    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
-  background-size: var(--grid-step) var(--grid-step);
+::selection { background: var(--teal); color: #fff; }
+:focus-visible { outline: 2px solid var(--teal-ink); outline-offset: 2px; }
+* { scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 99px; border: 3px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: var(--teal); border: 3px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-track { background: transparent; }
+svg.ic { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
 }
-body::after {
-  content: ""; position: fixed; inset: 0; z-index: var(--z-fx); pointer-events: none;
-  background: repeating-linear-gradient(0deg, var(--scan) 0 1px, transparent 1px 3px);
-  opacity: var(--scan-opacity);
-}
-::selection { background: var(--accent); color: var(--accent-ink); }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-/* 滚动条也做成方块：像素风不接受圆角滑块 */
-* { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
-::-webkit-scrollbar { width: 12px; height: 12px; }
-::-webkit-scrollbar-track { background: var(--surface-2); }
-::-webkit-scrollbar-thumb { background: var(--line); border: 2px solid var(--surface-2); }
-::-webkit-scrollbar-thumb:hover { background: var(--accent); }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
-/* ── 壳层：左侧导航 + 主区 ─────────────────────────────────────────── */
-.shell { display: grid; grid-template-columns: 216px 1fr; min-height: 100vh; position: relative; z-index: 1; }
-.nav {
-  background: var(--surface); border-right: 2px solid var(--line);
-  display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh;
+/* ── 壳层：白色外壳包着灰色内容井 ─────────────────────────────────── */
+.shell {
+  position: fixed; inset: 14px;
+  display: grid; grid-template-columns: 256px minmax(0, 1fr);
+  background: var(--shell); border-radius: var(--r-shell);
+  box-shadow: var(--shadow);
 }
-.brand { padding: 17px 15px 14px; border-bottom: 2px solid var(--line); }
-/* 品牌标记：像素 Buddy 猫头（内联 SVG，fill 继承强调色）。
-   取代此前的 CSS 缺角方块——9px 下像素方块读不出形状，猫头需要 18px 才成型。 */
-.brand .name {
-  font-weight: 700; letter-spacing: .1em; font-size: 12.5px; text-transform: uppercase;
-  display: flex; align-items: center; gap: 8px;
+
+/* ── 侧栏 ─────────────────────────────────────────────────────────── */
+.nav { display: flex; flex-direction: column; min-height: 0; padding: 20px 14px 14px; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 0 8px; }
+.brand .mark {
+  width: 34px; height: 34px; flex: none; border-radius: 50%;
+  background: var(--teal); display: grid; place-items: center;
 }
-.brand .logo { width: 18px; height: 18px; flex: none; fill: var(--accent); }
-.brand .sub { color: var(--ink-3); font-size: 10.5px; font-family: var(--mono); margin-top: 4px; letter-spacing: .14em; }
-.nav ul { list-style: none; padding: 9px 9px; flex: 1; }
+/* Buddy 猫头：16×16 网格的像素标记，白色落在主色圆上 */
+.brand .mark svg { width: 19px; height: 19px; fill: #fff; }
+.brand .name { font-size: 16.5px; font-weight: 700; letter-spacing: -.01em; line-height: 1.2; }
+.brand .sub { color: var(--ink-2); font-size: 12px; margin-top: 1px; }
+.menu { position: relative; flex: 1; min-height: 0; margin-top: 24px; overflow-y: auto; scrollbar-width: none; }
+.menu::-webkit-scrollbar { display: none; }
+.grp + .grp { margin-top: 22px; }
+.gl { padding: 0 12px; margin-bottom: 8px; font-size: 12px; font-weight: 700; letter-spacing: .04em; color: var(--ink); }
+/* 当前项是一块会滑动的「岛」：.navpill 是绝对定位的底块，go() 用 transform 把它
+   移到当前链接的位置——只动 transform，不触发布局。 */
+.navpill {
+  position: absolute; left: 0; top: 0; width: 100%; height: 40px; z-index: 0;
+  border-radius: 10px; background: var(--teal); pointer-events: none;
+  transition: transform var(--t-view) var(--ease);
+}
 .nav a {
-  display: flex; align-items: center; gap: 9px; padding: 7px 10px; margin-bottom: 3px;
-  color: var(--ink-2); text-decoration: none; font-size: 12.5px;
-  border: 2px solid transparent; letter-spacing: .02em;
+  position: relative; z-index: 1;
+  display: flex; align-items: center; gap: 12px; height: 40px;
+  padding: 0 12px; margin-bottom: 4px; border-radius: 10px;
+  color: var(--ink); text-decoration: none; font-size: 14px; font-weight: 500;
+  transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
 }
-.nav a:hover { background: var(--surface-2); color: var(--ink); border-color: var(--line-soft); }
-.nav a.on {
-  background: var(--accent-soft); color: var(--accent); font-weight: 700;
-  border-color: var(--accent); box-shadow: inset 4px 0 0 0 var(--accent);
+.nav a svg { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--ink-2); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; transition: stroke var(--t-fast) var(--ease); }
+.nav a:hover { background: var(--hover); }
+.nav a.on, .nav a.on:hover { color: #fff; background: transparent; }
+.nav a.on svg { stroke: #fff; }
+.foot { flex: none; margin-top: 12px; }
+.gatecard {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 12px; border-radius: 12px; background: var(--bg);
 }
-.nav a svg { width: 15px; height: 15px; flex: none; opacity: .9; }
-.nav .sig { padding: 11px 15px; border-top: 2px solid var(--line); font-size: 11px; color: var(--ink-3); }
-.nav .sig .row { display: flex; align-items: center; gap: 7px; }
-.nav .sig .credit { margin-top: 7px; letter-spacing: .08em; opacity: .8; }
-/* 日志频道筛选 chips */
-.chips { display: inline-flex; gap: 5px; align-items: center; }
-.chips .chip { padding: 2px 9px; }
-.chips .chip.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
-.ln .lch { font-style: normal; display: inline-block; font-size: 10px; line-height: 1; padding: 2px 5px; margin-right: 8px; vertical-align: 1px; font-weight: 700; }
-.ln .lch.c-task { background: var(--accent-soft); color: var(--accent); }
-.ln .lch.c-chat { background: var(--ok-soft); color: var(--ok); }
-.ln .lch.c-sys { background: var(--surface-2); color: var(--ink-3); }
+.gatecard b { display: block; font-size: 13.5px; font-weight: 600; line-height: 1.3; }
+.gatecard small { display: block; color: var(--ink-2); font-size: 12px; margin-top: 2px; }
+.credit { padding: 0 4px; margin-top: 8px; font-size: 12px; color: var(--ink-2); }
+/* 状态点：实心点 + 同色柔光环 */
+.pulse { width: 10px; height: 10px; flex: none; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 4px var(--ok-soft); }
+.pulse.bad { background: var(--bad); box-shadow: 0 0 0 4px var(--bad-soft); }
+.pulse.warn { background: var(--warn); box-shadow: 0 0 0 4px var(--warn-soft); }
 
-/* 任务中心 */
-.tc-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 42px 16px; color: var(--ink-3); }
-.tc-empty svg { width: 42px; height: 42px; opacity: .5; margin-bottom: 6px; }
-.tc-empty .t { font-weight: 700; color: var(--ink-2); letter-spacing: .04em; }
-.tc-empty .d { font-size: 12px; max-width: 34em; text-align: center; }
-.sel-note { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ink-3); white-space: nowrap; flex: none; }
-.sel-note select {
-  appearance: none; -webkit-appearance: none;
-  background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 8px center;
-  border: 2px solid var(--line); color: var(--ink);
-  font: 700 11.5px var(--mono); padding: 3px 22px 3px 8px; cursor: pointer;
+/* ── 内容井与顶栏 ─────────────────────────────────────────────────── */
+.well {
+  display: flex; flex-direction: column; min-width: 0; min-height: 0;
+  margin: 8px 8px 8px 0; padding: 14px 16px 16px;
+  background: var(--bg); border-radius: var(--r-well);
 }
-.qprog { display: flex; align-items: center; gap: 12px; padding: 12px 15px 0; }
-.qprog .qbar { flex: 1; height: 8px; background: var(--bg); border: 1px solid var(--line); overflow: hidden; }
-.qprog .qbar i {
-  display: block; height: 100%; width: 0; transition: width .5s steps(12);
-  background-image: repeating-linear-gradient(90deg, var(--accent) 0 3px, transparent 3px 5px);
+.topbar {
+  flex: none; display: flex; align-items: center; gap: 14px;
+  height: 68px; padding: 0 14px 0 22px;
+  background: var(--card); border-radius: var(--r-card); box-shadow: var(--shadow);
 }
-.qprog .note { font-variant-numeric: tabular-nums; white-space: nowrap; }
-/* 任务分组统计条：四类数量，扫描/执行后展示 */
-.qcstats { display: flex; flex-wrap: wrap; gap: 8px; padding: 9px 15px; border-bottom: 1px solid var(--line-soft); }
-.qcstats .qs { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ink-2); }
-.qcstats .qs b { font-size: 13px; font-variant-numeric: tabular-nums; color: var(--ink); }
-.qcstats .qs i { width: 8px; height: 8px; flex: none; }
-.qcstats .qs.auto i { background: var(--accent); }
-.qcstats .qs.claim i { background: var(--warn); }
-.qcstats .qs.manual i { background: var(--ink-3); }
-.qcstats .qs.expired i { background: var(--line-strong, var(--ink-3)); opacity: .45; }
-.qgroup { padding: 4px 0 10px; }
-.qgroup + .qgroup { border-top: 1px solid var(--line-soft); }
-/* 等级任务行：只读列表（code / 标题 / 等级名 / 状态） */
-.lvrow {
-  display: grid; grid-template-columns: 140px 1fr 120px 92px;
-  gap: 10px; align-items: center; padding: 7px 15px; font-size: 12.5px;
-  border-top: 1px solid var(--line-soft);
+.topbar h1 { font-size: 23px; font-weight: 700; letter-spacing: -.01em; line-height: 1.2; }
+.topbar .meta { color: var(--ink-2); font-size: 13px; margin-top: 2px; }
+.grow { flex: 1; }
+.stage { position: relative; flex: 1; min-height: 0; margin-top: 14px; }
+.view { height: 100%; min-height: 0; }
+/* 视图切换：新视图整体淡入上浮 8px（只在导航时播一次，静默刷新不播） */
+@keyframes viewIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.view.enter { animation: viewIn var(--t-view) var(--ease) both; }
+/* ── 控件 ─────────────────────────────────────────────────────────── */
+button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 34px; padding: 0 14px; border: 0; border-radius: var(--r-ctl);
+  font: 600 13px/1 var(--font); color: var(--ink); background: var(--bg);
+  white-space: nowrap; cursor: pointer;
+  transition: background var(--t-fast) var(--ease), color var(--t-fast) var(--ease),
+              transform var(--t-fast) var(--ease), opacity var(--t-fast) var(--ease);
 }
-.lvrow:hover { background: var(--surface-2); }
-.lvrow .code { font: 11px/1.35 var(--mono); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lvrow .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.lvrow .lvl { font-size: 11.5px; color: var(--ink-2); }
-.lvrow .st { font-size: 11.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
-.lvhead {
-  display: grid; grid-template-columns: 140px 1fr 120px 92px;
-  gap: 10px; padding: 9px 15px 7px; font-size: 10.5px; color: var(--ink-3);
-  letter-spacing: .08em; text-transform: uppercase;
+button:hover:not(:disabled) { background: var(--line); }
+button:active:not(:disabled) { transform: scale(.97); }
+button:disabled { opacity: .5; cursor: default; }
+button.primary { background: var(--teal); color: #fff; }
+button.primary:hover:not(:disabled) { background: var(--teal-2); }
+/* 胶囊主按钮：文字在左，图标收在右侧的内嵌圆里 */
+button.pill { height: 40px; padding: 0 5px 0 18px; border-radius: 999px; }
+button.pill .icw { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: rgba(0,0,0,.06); }
+button.pill.primary .icw { background: rgba(255,255,255,.16); }
+/* 表内小按钮：静默态是一行文字，悬停才出底色 */
+button.xs { height: 28px; padding: 0 10px; border-radius: var(--r-sm); font-size: 12.5px; font-weight: 500; color: var(--ink-2); background: transparent; }
+button.xs:hover:not(:disabled) { background: var(--line); color: var(--ink); }
+button.xs.primary { background: var(--teal); color: #fff; }
+button.xs.primary:hover:not(:disabled) { background: var(--teal-2); }
+button.xs.danger { color: var(--bad-ink); }
+button.xs.danger:hover:not(:disabled) { background: var(--bad-soft); color: var(--bad-ink); }
+button svg.ic { width: 16px; height: 16px; stroke-width: 1.8; }
+/* 卡角的圆形入口（进详情） */
+.rbtn { width: 34px; height: 34px; padding: 0; border-radius: 50%; color: var(--ink); background: var(--bg); }
+.rbtn:hover:not(:disabled) { background: var(--teal); color: #fff; }
+/* 分段控件：主题（日 / 夜）、口径、日志频道共用 */
+.seg, .chips { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--bg); }
+.seg button, .chips .chip { height: 30px; padding: 0 13px; border-radius: 999px; background: transparent; color: var(--ink-2); font-weight: 500; }
+.seg button { width: 30px; padding: 0; }
+.seg button svg.ic { width: 16px; height: 16px; }
+.seg button:hover:not(:disabled), .chips .chip:hover:not(:disabled) { background: var(--line); color: var(--ink); }
+.seg button.on { background: var(--teal); color: #fff; }
+.seg button.on:hover:not(:disabled) { background: var(--teal-2); }
+/* 筛选片段的选中态用浮起的白底，主色留给真正的动作 */
+.chips .chip.on { background: var(--raised); color: var(--teal-ink); font-weight: 600; box-shadow: var(--shadow); }
+input, select {
+  width: 100%; height: 38px; padding: 0 12px;
+  font: 400 13.5px/1 var(--font); color: var(--ink);
+  background: var(--bg); border: 1.5px solid transparent; border-radius: var(--r-ctl);
+  transition: border-color var(--t-fast) var(--ease), background var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease);
 }
-.qgroup header {
-  display: flex; align-items: baseline; gap: 9px; padding: 10px 15px 6px;
-  background: none; border: none; box-shadow: none;
+input::placeholder { color: var(--ink-2); }
+input:hover, select:hover { border-color: var(--line-2); }
+input:focus, select:focus { outline: none; background: var(--card); border-color: var(--teal); box-shadow: 0 0 0 3px var(--teal-soft); }
+select {
+  appearance: none; -webkit-appearance: none; padding-right: 32px; cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1.5 1.5 6 6l4.5-4.5' fill='none' stroke='%236A7282' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 11px center;
 }
-.qgroup header .nm { font-weight: 700; font-size: 12.5px; letter-spacing: .04em; }
-.qgroup header .cnt { font-size: 11.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+/* checkbox / radio 必须显式重置：上面的通用规则给了 width:100% 与内边距 */
+input[type=checkbox], input[type=radio] { width: 16px; height: 16px; padding: 0; accent-color: var(--teal); flex: none; }
+.sel-note { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-2); white-space: nowrap; flex: none; cursor: pointer; }
+.sel-note select { width: auto; height: 30px; padding: 0 28px 0 10px; font-size: 13px; background-position: right 9px center; cursor: pointer; }
+label.fld { display: block; margin-bottom: 14px; }
+label.fld > .lb { display: block; margin-bottom: 6px; font-size: 12.5px; font-weight: 500; color: var(--ink-2); }
+label.fld > .hint { display: block; margin-top: 6px; font-size: 12px; color: var(--ink-2); }
+.inline { display: flex; align-items: center; gap: 8px; }
+.inline > input { min-width: 0; }
+.inline > button { flex: none; }
+/* API 地址（配置页「服务」卡）：只读的取用块，不是配置项。地址胶囊与输入框同形，
+   里面是「适用范围 + 地址 + 复制」；点地址本身也可复制。 */
+.apiaddr { margin-top: 4px; padding-top: 14px; border-top: 1px solid var(--line); container-type: inline-size; }
+.apiaddr > .lb { display: block; margin-bottom: 6px; font-size: 12.5px; font-weight: 500; color: var(--ink-2); }
+.apiaddr > .hint { display: block; margin-top: 6px; font-size: 12px; color: var(--ink-2); }
+.aa {
+  display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 5px 0 8px;
+  border: 1.5px solid transparent; border-radius: var(--r-ctl); background: var(--bg); cursor: copy;
+  transition: border-color var(--t-fast) var(--ease);
+}
+.aa[hidden] { display: none; }
+.aa + .aa { margin-top: 8px; }
+.aa:hover { border-color: var(--line-2); }
+.aa-tag { flex: none; display: inline-grid; place-items: center; height: 22px; padding: 0 8px; border-radius: 999px; font-size: 12px; font-weight: 600; color: var(--teal-ink); background: var(--teal-soft); }
+.aa code { flex: 1; min-width: 0; font: 500 13px/1.4 var(--mono); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aa code::selection { background: var(--teal-soft); }
+button.xs.aa-copy { flex: none; padding: 0 12px; color: var(--teal-ink); font-weight: 600; background: var(--raised); box-shadow: var(--shadow); }
+button.xs.aa-copy:hover:not(:disabled) { color: var(--teal-ink); background: var(--raised); box-shadow: 0 0 0 3px var(--teal-soft); }
+button.xs.aa-copy:active:not(:disabled) { box-shadow: var(--shadow); }
+/* 卡片窄的时候（1366 宽下的 1/3 栏、手机）一行放不下整条地址：标签与按钮占第一行，地址独占第二行。
+   不支持容器查询的浏览器会忽略这段，退回单行 + 省略号（title 里有完整地址）。 */
+@container (max-width: 390px) {
+  .aa { flex-wrap: wrap; height: auto; padding: 5px 5px 8px 8px; row-gap: 3px; }
+  .aa code { flex: 0 0 100%; order: 1; line-height: 18px; }
+  button.xs.aa-copy { margin-left: auto; }
+}
+/* 开关：配置页的定时任务与功能开关 */
+.switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; }
+.switch .lb { font-size: 13.5px; font-weight: 500; }
+.switch input[type=checkbox] {
+  position: relative; appearance: none; -webkit-appearance: none; width: 42px; height: 24px; border: 0; border-radius: 999px;
+  background: var(--line-2); cursor: pointer; transition: background var(--t-base) var(--ease);
+}
+.switch input[type=checkbox]::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%;
+  background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.28); transition: transform var(--t-base) var(--ease);
+}
+.switch input[type=checkbox]:checked { background: var(--teal); }
+.switch input[type=checkbox]:checked::after { transform: translateX(18px); }
+
+/* ── 卡片与 KPI ───────────────────────────────────────────────────── */
+.card { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--card); border-radius: var(--r-card); box-shadow: var(--shadow); }
+.card > header { flex: none; display: flex; align-items: center; gap: 10px; min-height: 54px; padding: 9px 18px; }
+.card > header :is(h2, h3) { display: flex; align-items: baseline; gap: 10px; font-size: 16px; font-weight: 700; letter-spacing: -.005em; white-space: nowrap; }
+.card > header :is(h2, h3) .hint { font-size: 12.5px; font-weight: 500; color: var(--ink-2); }
+.card > header .note { font-size: 12.5px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card > header .acts { display: flex; align-items: center; gap: 4px; }
+.row { display: grid; gap: 14px; min-height: 0; min-width: 0; }
+.kpis { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 14px; min-width: 0; }
+.kpi {
+  display: flex; flex-direction: column; min-width: 0;
+  padding: 14px 18px; background: var(--card); border-radius: var(--r-card); box-shadow: var(--shadow);
+}
+.kpi-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.kpi-label { min-width: 0; padding-top: 6px; font-size: 13px; font-weight: 500; color: var(--ink-2); line-height: 1.5; }
+.ico { width: 34px; height: 34px; flex: none; border-radius: 50%; display: grid; place-items: center; }
+.ico svg.ic { width: 17px; height: 17px; }
+.tone-teal { background: var(--teal-soft); color: var(--teal-ink); }
+.tone-ok { background: var(--ok-soft); color: var(--ok-ink); }
+.tone-warn { background: var(--warn-soft); color: var(--warn-ink); }
+.tone-bad { background: var(--bad-soft); color: var(--bad-ink); }
+.tone-sky { background: var(--sky-soft); color: var(--sky-ink); }
+.tone-violet { background: var(--violet-soft); color: var(--violet-ink); }
+.tone-peach { background: var(--peach-soft); color: var(--peach-ink); }
+/* 数字块推到卡底：上方留白随卡片高度伸缩，四张卡的数字永远落在同一基线 */
+.kpi-val { display: flex; align-items: baseline; gap: 6px; min-width: 0; margin-top: auto; padding-top: 14px; }
+.kpi-val b { min-width: 0; font-size: 30px; line-height: 1.1; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kpi-val .unit { font-size: 13px; color: var(--ink-2); white-space: nowrap; }
+.kpi-sub { display: flex; align-items: center; gap: 6px; min-height: 20px; margin-top: 8px; font-size: 12.5px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kpi-sub b { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.kpi.ok .kpi-val b { color: var(--ok-ink); }
+.kpi.warn .kpi-val b { color: var(--warn-ink); }
+.kpi.bad .kpi-val b { color: var(--bad-ink); }
+/* 状态点 */
+.dot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--ink-3); }
+.dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.bad { background: var(--bad); } .dot.teal { background: var(--teal-ink); }
+
+/* ── 深色强调卡（主色底）与环形进度 ───────────────────────────────── */
+.hero {
+  position: relative; overflow: hidden; display: flex; flex-direction: column;
+  padding: 14px 18px; border-radius: var(--r-card); background: var(--teal); color: #fff; box-shadow: var(--shadow);
+}
+/* 底部一抹极淡的弧光，取自参考图的深色卡 */
+.hero::after { content: ""; position: absolute; left: -20%; right: -20%; bottom: -56%; height: 84%; border-radius: 50%; background: rgba(255,255,255,.05); pointer-events: none; }
+.hero > * { position: relative; }
+.hero-top { display: flex; align-items: center; gap: 10px; }
+.hero-ico { width: 30px; height: 30px; flex: none; border-radius: 50%; background: var(--teal-3); display: grid; place-items: center; }
+.hero-go { width: 30px; height: 30px; padding: 0; border-radius: 50%; background: #fff; color: var(--teal); }
+.hero-go:hover:not(:disabled) { background: var(--line); }
+.hero-go:active:not(:disabled) { transform: scale(.94); }
+.hero-body { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: 1; margin-top: 8px; }
+.hero-label { flex: 1; font-size: 13px; font-weight: 500; color: rgba(255,255,255,.78); }
+.hero-label.gap { margin-top: 16px; }
+.hero-val { display: flex; align-items: baseline; gap: 5px; margin-top: 2px; white-space: nowrap; }
+.hero-val b { font-size: 30px; line-height: 1.15; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.hero-val .of { font-size: 13px; color: rgba(255,255,255,.74); }
+.hero-val.big b { font-size: 38px; }
+.hero-foot { display: flex; align-items: center; gap: 14px; margin-top: auto; padding-top: 6px; font-size: 12.5px; color: rgba(255,255,255,.78); white-space: nowrap; }
+.hero-foot span { display: inline-flex; align-items: center; gap: 6px; }
+.hero-foot b { font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; }
+.hero-foot svg.ic { width: 15px; height: 15px; }
+.hero-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; margin-top: 16px; }
+.hero-grid b { display: block; font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hero-grid span { display: block; margin-top: 1px; font-size: 12px; color: rgba(255,255,255,.72); }
+.hero-note { margin-top: auto; padding-top: 12px; font-size: 12.5px; line-height: 1.55; color: rgba(255,255,255,.72); }
+/* 环形进度：轨道白 22%，进度弧按剩余比例走；偏移量由 app.js 写入 */
+.ring { position: relative; width: 76px; height: 76px; flex: none; }
+.ring svg { display: block; width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring circle { fill: none; stroke-width: 7; }
+.ring .tr { stroke: rgba(255,255,255,.22); }
+.ring .ar { stroke: var(--ok-bright); stroke-linecap: round; stroke-dasharray: 188.5; stroke-dashoffset: 188.5; transition: stroke-dashoffset 600ms var(--ease), stroke var(--t-base) var(--ease); }
+.ring .ar.warn { stroke: var(--warn); } .ring .ar.bad { stroke: var(--bad-bright); }
+.ring .c { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+.ring .c b { font-size: 18px; line-height: 1.1; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ring .c small { margin-top: 1px; font-size: 12px; color: rgba(255,255,255,.72); }
+
+/* ── 表格 ─────────────────────────────────────────────────────────── */
+.tbl-wrap { flex: 1; min-height: 0; overflow: auto; border-radius: 0 0 var(--r-card) var(--r-card); }
+table.acc { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13.5px; }
+/* 账号列：常规宽度占 19%（1920 下约 300px，够放头像 + 昵称 + 短 uid）；超宽屏逐级收比例，
+   免得它又把多出来的空间吃掉。其余列的宽度写在各表的 <colgroup> 里。 */
+.acc col.c-first { width: 19%; }
+@media (min-width: 2200px) { .acc col.c-first { width: 15%; } }
+@media (min-width: 3000px) { .acc col.c-first { width: 12%; } }
+.acc th {
+  position: sticky; top: 0; z-index: var(--z-sticky);
+  padding: 7px 12px 10px; text-align: left; white-space: nowrap;
+  font-size: 12.5px; font-weight: 600; color: var(--ink-2);
+  background: var(--card); border-bottom: 1px solid var(--line);
+}
+.acc td { padding: 7px 12px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.acc tbody tr:last-child td { border-bottom: 0; }
+.acc tbody tr { transition: background var(--t-fast) var(--ease); }
+.acc tbody tr:hover { background: var(--hover); }
+.acc tbody tr.click { cursor: pointer; }
+/* 操作列：width:1px + nowrap 让列宽恰为内容宽；表头与按钮同用 18px 右内边距，右缘严格对齐 */
+.acc .c-acts { width: 1px; white-space: nowrap; text-align: right; }
+.acc :is(th, td).c-acts { padding-right: 18px; }
+.acc.md th, .acc.md td { padding: 9px 12px; }
+.acts { display: inline-flex; gap: 2px; justify-content: flex-end; white-space: nowrap; }
+/* .who 只做单元格里的那层弹性容器（头像 + 文字）；<td class="who"> 必须保持表格单元，
+   否则浏览器会把它包进匿名单元，列宽随之算错——首列曾因此独占近三成宽度 */
+.who:not(td) { display: flex; align-items: center; gap: 10px; min-width: 0; }
+/* 自动布局的表格里，不换行的昵称会把整列的最小宽度撑开（长邮箱昵称曾让账号列在窄屏占到 26%）。
+   把单元格内这层容器的固有宽度归零、实际宽度照常填满，账号列才真正守住比例，放不下的昵称走省略号。 */
+.acc td.who { min-width: 160px; }
+.acc td.who > .who { width: 0; min-width: 100%; }
+/* 头像圈：昵称首字；底色随账号状态走（可用 = 主色，冷却 = 黄，禁用 = 红） */
+.av { width: 34px; height: 34px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 14px; font-weight: 700; background: var(--teal-soft); color: var(--teal-ink); }
+.av svg.ic { width: 16px; height: 16px; }
+tr.cool .av { background: var(--warn-soft); color: var(--warn-ink); }
+tr.off .av { background: var(--bad-soft); color: var(--bad-ink); }
+.who .txt { min-width: 0; }
+.who .nm { display: flex; align-items: center; gap: 6px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.who .nm .dim { font-weight: 400; }
+.who .id { margin-top: 1px; font: 500 12px/1.4 var(--mono); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#taskTable .who .nm, #taskTable .who .id { white-space: normal; overflow-wrap: anywhere; }
+.mini { display: inline-flex; align-items: center; height: 19px; padding: 0 6px; border-radius: 5px; font-size: 12px; font-weight: 600; color: var(--teal-ink); background: var(--teal-soft); }
+/* 标签：胶囊，淡底 + 同色深字 */
+.tag { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.tag.ok { background: var(--ok-soft); color: var(--ok-ink); }
+.tag.warn { background: var(--warn-soft); color: var(--warn-ink); }
+.tag.bad { background: var(--bad-soft); color: var(--bad-ink); }
+.tag.teal { background: var(--teal-soft); color: var(--teal-ink); }
+.tag.mute { background: var(--bg); color: var(--ink-2); }
+.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dim { color: var(--ink-2); }
+.mute { color: var(--ink-3); }
+.strong { font-weight: 600; }
+.cred { min-width: 110px; }
+.cred .n { font-size: 14.5px; font-weight: 600; line-height: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cred .n .of { margin-left: 3px; font-size: 12.5px; font-weight: 500; color: var(--ink-2); }
+.bar { height: 6px; margin-top: 4px; border-radius: 99px; background: var(--bg); overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: inherit; background: var(--teal); transform-origin: left; }
+.bar.sm { display: inline-block; width: 72px; vertical-align: middle; margin: 0 0 0 8px; }
+.cellsub { display: flex; align-items: center; gap: 5px; margin-top: 3px; font-size: 12px; line-height: 16px; color: var(--ink-2); white-space: nowrap; }
+.cellsub.warn { color: var(--warn-ink); }
+.cellsub.warn::before { content: ""; width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--warn); }
+.cellsub.bad { color: var(--bad-ink); }
+td.exp-soon { color: var(--warn-ink); }
+td.exp-over { color: var(--bad-ink); }
+.acc td.cred.click { cursor: pointer; }
+.acc tbody tr:hover td.cred.click .n { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--teal); }
+/* 用量单元格：两行小字（次数 / 量 与 延迟 / 速率），不再用四个色块 */
+.usage { line-height: 1.45; white-space: nowrap; }
+.usage b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.usage .u2 { color: var(--ink-2); font-size: 12.5px; }
+/* 空态与状态行 */
+.empty { padding: 44px 20px; text-align: center; font-size: 13.5px; color: var(--ink-2); }
+.empty .big { margin-bottom: 6px; font-size: 15px; font-weight: 600; color: var(--ink); }
+.state { display: flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--ink-2); }
+.state.ok { color: var(--ok-ink); }
+.state.err { color: var(--bad-ink); }
+@keyframes blink { 50% { opacity: .25; } }
+.dots::after { content: "···"; margin-left: 4px; letter-spacing: 1px; color: var(--teal-ink); animation: blink 1s var(--ease) infinite; }
+/* ── 各视图骨架：1920×1080 下整页不滚动，滚动只发生在表格与卡内 ─────── */
+#view-accounts, #view-credits { display: grid; gap: 14px; }
+#view-accounts { grid-template-rows: 144px minmax(0, 1fr); }
+#view-credits { grid-template-rows: 156px minmax(0, 1fr); }
+#view-accounts > .row, #view-credits > .row { grid-template-columns: repeat(4, minmax(0, 1fr)) 380px; }
+#view-stats { display: grid; grid-template-rows: auto 118px minmax(0, 1.2fr) minmax(0, 1fr); gap: 14px; }
+#view-stats > .row.k { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+#view-stats > .row.c { grid-template-columns: minmax(0, 1fr) 400px; }
+#view-stats > .row.t { grid-template-columns: 1fr 1fr; align-items: start; }
+/* 排行卡按内容取高（只有两三个模型时不硬撑），行数多时封顶在行高内、表内滚动 */
+.row.t > .card { max-height: 100%; }
+/* 并排的两张排行表行高要一致：账号表每行是「昵称 + uid」两行（38px），模型表只有一行，
+   把内容区补到同高，两边行线才对得上 */
+.row.t td.who > .who { min-height: 38px; }
+.row.t .tbl-wrap { flex: 0 1 auto; min-height: 0; }
+#view-taskscenter { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 14px; }
+#view-models, #view-logs { display: grid; grid-template-columns: minmax(0, 1fr); }
+/* 模型只有寥寥几行：卡片按内容取高，不硬撑满屏，留白留给灰底 */
+#view-models { align-items: start; }
+#view-models .card { max-height: 100%; }
+#view-models .tbl-wrap { flex: 0 1 auto; min-height: 0; }
+#view-models .tbl-wrap::after { content: ""; display: block; height: 8px; }
+#view-config { overflow: auto; padding-bottom: 4px; }
+.toolbar { display: flex; align-items: center; gap: 14px; min-height: 36px; }
+.toolbar .note { font-size: 12.5px; color: var(--ink-2); }
+.toolbar .readout { margin-left: auto; }
+
+/* ── 到期分布：虚线环 + 图例 ─────────────────────────────────────────
+   每根短线是一个生效中的积分包，按截止时间着色（越急越暖），
+   环心是剩余积分。取自参考图「Result Overview」的放射刻度环。 */
+.ringbody { display: flex; align-items: center; gap: 18px; flex: 1; min-height: 0; padding: 0 18px 12px; }
+.ringcard > header { min-height: 40px; padding: 4px 18px 0; }
+.tickring { position: relative; width: 84px; height: 84px; flex: none; }
+.tickring svg { display: block; width: 100%; height: 100%; }
+.tickring .c { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+.tickring .c b { font-size: 16px; line-height: 1.1; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tickring .c small { margin-top: 1px; font-size: 12px; color: var(--ink-2); }
+.legend { list-style: none; display: grid; gap: 4px; flex: 1; min-width: 0; }
+.legend li { display: grid; grid-template-columns: 4px minmax(0, 1fr) auto; align-items: center; gap: 10px; font-size: 12.5px; color: var(--ink-2); line-height: 17px; }
+.legend li i { width: 4px; height: 17px; border-radius: 2px; }
+.legend li b { font-size: 13.5px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.legend li b .of { margin-left: 3px; font-size: 12px; font-weight: 500; color: var(--ink-2); }
+/* 来源构成：分段条 + 一行文字 */
+.crcomp { min-width: 190px; }
+.stack { display: flex; gap: 2px; height: 8px; border-radius: 99px; background: var(--bg); overflow: hidden; }
+/* 来源构成的分段色：主色的五级明度阶（与参考图热力图同一套「墨绿深浅」读法），
+   排第一的来源最深；并入的「其他」用中性灰。 */
+.stack i, .cd { background: var(--r1); }
+.stack i.s1, .cd.s1 { background: var(--r2); }
+.stack i.s2, .cd.s2 { background: var(--r3); }
+.stack i.s3, .cd.s3 { background: var(--r4); }
+.stack i.s4, .cd.s4 { background: var(--r5); }
+.stack i.sx, .cd.sx { background: var(--line-2); }
+.comp { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 6px; font-size: 12px; color: var(--ink-2); overflow: hidden; }
+.comp b { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.ci { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.cd { width: 7px; height: 7px; flex: none; border-radius: 2px; }
+.legend li.dim { display: block; }
+/* 语义色的文字阶 */
+.t-ok { color: var(--ok-ink); } .t-warn { color: var(--warn-ink); } .t-bad { color: var(--bad-ink); }
+.efs .tag { margin: 2px 4px 2px 0; }
+
+/* ── 用量统计：柱 + 折线 ──────────────────────────────────────────── */
+/* 柱 = token 用量，折线 = 请求次数，两者共用同一列轨道所以天然对齐。 */
+.readout { font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.readout b { color: var(--teal-ink); font-weight: 700; }
+.readout .bad { color: var(--bad-ink); font-weight: 600; }
+.chart { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 2px 18px 14px 8px; }
+.plotwrap { position: relative; flex: 1; min-height: 0; margin-left: 46px; }
+.grid { position: absolute; inset: 0 6px 0 0; border-bottom: 1px solid var(--line-2);
+  background-image: linear-gradient(var(--line) 1px, transparent 1px); background-size: 100% 25%; }
+.ylab { position: absolute; left: -46px; width: 38px; transform: translateY(-50%); font-size: 12px; line-height: 1; text-align: right; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.plot { position: absolute; inset: 0 6px 0 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.col { position: relative; display: flex; align-items: flex-end; justify-content: center; border-radius: 8px; cursor: pointer; transition: background var(--t-fast) var(--ease); }
+.col .fill { width: 44%; max-width: 18px; height: var(--h); border-radius: 99px 99px 0 0; background: linear-gradient(180deg, var(--bar-a), var(--bar-b)); transform-origin: bottom; }
+/* 零值柱留一道地面刻线：空档是「那天真的没有」，不是「没数据」 */
+.col.zero .fill { height: 3px; border-radius: 99px; background: var(--line-2); }
+.col.peak .fill { background: var(--teal); }
+.col.on { background: var(--hover); }
+.col.on .fill { background: var(--bar-a); }
+.col.on.peak .fill { background: var(--teal-2); }
+.poly { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; z-index: 2; }
+.poly path { fill: none; stroke: var(--teal-ink); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+/* 入场：折线从左画到右（只在首次绘制与换口径时挂 .draw） */
+.poly.draw path { stroke-dasharray: 2400; stroke-dashoffset: 2400; animation: draw 600ms var(--ease) 140ms forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+.col .pt { position: absolute; left: 50%; bottom: var(--y); z-index: 2; width: 9px; height: 9px; border-radius: 50%; background: var(--card); border: 2px solid var(--teal-ink); transform: translate(-50%, 50%); transition: transform var(--t-fast) var(--ease); }
+.col.on .pt { transform: translate(-50%, 50%) scale(1.25); }
+/* 悬停读数：深色浮层贴在柱顶；首尾两列改为贴边，免得被卡片裁掉 */
+.tip {
+  position: absolute; left: 50%; bottom: min(calc(var(--h) + 14px), calc(100% - 76px)); z-index: 3;
+  min-width: 132px; padding: 8px 12px; border-radius: 10px; background: var(--teal); color: #fff;
+  font-size: 12.5px; line-height: 1.65; white-space: nowrap; pointer-events: none; box-shadow: var(--shadow-pop);
+  opacity: 0; transform: translate(-50%, 6px) scale(.96);
+  transition: opacity var(--t-base) var(--ease), transform var(--t-base) var(--ease);
+}
+.tip .tl { font-weight: 600; }
+.tip .tr { display: flex; justify-content: space-between; gap: 16px; }
+.tip .tr span { color: rgba(255,255,255,.74); }
+.tip .tr b { font-weight: 700; font-variant-numeric: tabular-nums; }
+.col.on .tip { opacity: 1; transform: translate(-50%, 0) scale(1); }
+.col:first-child .tip { left: 0; transform: translate(0, 6px) scale(.96); }
+.col:first-child.on .tip { transform: translate(0, 0) scale(1); }
+.col:last-child .tip { left: auto; right: 0; transform: translate(0, 6px) scale(.96); }
+.col:last-child.on .tip { transform: translate(0, 0) scale(1); }
+.scale { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin: 8px 6px 0 46px; }
+.scale span { text-align: center; font-size: 12px; line-height: 1; color: var(--ink-2); white-space: nowrap; }
+.legendrow { flex: none; display: flex; align-items: center; gap: 18px; margin: 12px 6px 0 46px; font-size: 12.5px; color: var(--ink-2); }
+.legendrow i { display: inline-block; width: 8px; height: 12px; margin-right: 7px; border-radius: 3px; vertical-align: -1px; background: linear-gradient(180deg, var(--bar-a), var(--bar-b)); }
+.legendrow .lg-req i { width: 9px; height: 9px; border-radius: 50%; background: var(--card); border: 2px solid var(--teal-ink); box-sizing: content-box; }
+.rank { display: inline-grid; place-items: center; width: 26px; height: 26px; margin-right: 8px; border-radius: 50%; background: var(--bg); font-size: 12.5px; font-weight: 600; color: var(--ink-2); font-variant-numeric: tabular-nums; vertical-align: middle; }
+.rank.top { background: var(--teal); color: #fff; }
+
+/* ── 任务中心 ─────────────────────────────────────────────────────── */
+.qscroll { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: auto; }
+.tc-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; padding: 32px 16px; text-align: center; color: var(--ink-2); }
+.tc-empty .ill { width: 68px; height: 68px; margin-bottom: 12px; border-radius: 50%; background: var(--teal-soft); color: var(--teal-ink); display: grid; place-items: center; }
+.tc-empty .ill svg.ic { width: 30px; height: 30px; stroke-width: 1.3; }
+.tc-empty .t { font-size: 16px; font-weight: 700; color: var(--ink); }
+.tc-empty .d { max-width: 34em; margin-top: 4px; font-size: 13.5px; line-height: 1.6; }
+/* 四类计数：大数字 + 一条被切成竖线的分段条（取自参考图的分段条纹图） */
+.split { flex: none; padding: 8px 18px 16px; border-bottom: 1px solid var(--line); }
+.split-nums { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.sn { padding-left: 12px; border-left: 3px solid var(--c); }
+.sn b { display: block; font-size: 24px; line-height: 1.1; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sn span { font-size: 12.5px; color: var(--ink-2); }
+.segbar { display: flex; height: 26px; margin-top: 12px; -webkit-mask: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 7px); mask: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 7px); }
+.segbar i { display: block; height: 100%; background: var(--c); }
+.qprog { display: flex; align-items: center; gap: 14px; padding: 12px 18px 0; }
+.qprog .qbar { flex: 1; height: 8px; border-radius: 99px; background: var(--bg); overflow: hidden; }
+.qprog .qbar i { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--teal); transition: width .45s var(--ease); }
+.qprog .note { font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.qgroup { padding: 4px 0 8px; }
+.qgroup + .qgroup { border-top: 1px solid var(--line); }
+.qgroup > header { display: flex; align-items: center; gap: 10px; padding: 10px 18px 8px; }
+.qgroup > header .nm { font-size: 14px; font-weight: 700; white-space: nowrap; }
+.qgroup > header .cnt { font-size: 12.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.av.sm { width: 26px; height: 26px; font-size: 12px; }
 .qrow {
-  display: grid; grid-template-columns: 118px 1fr 52px minmax(96px, 150px) minmax(120px, 240px);
-  gap: 10px; align-items: center; padding: 7px 15px; font-size: 12.5px;
+  display: grid; grid-template-columns: 150px minmax(0, 1fr) 60px minmax(112px, 170px) minmax(0, 1.1fr);
+  gap: 12px; align-items: center; padding: 8px 18px; font-size: 13.5px;
+  transition: background var(--t-fast) var(--ease);
 }
-.qrow:hover { background: var(--surface-2); }
-.qrow .code { font: 11px/1.35 var(--mono); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.qrow .name { display: flex; align-items: center; gap: 7px; min-width: 0; }
-.qrow .name .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.qrow .prog { font-variant-numeric: tabular-nums; color: var(--ink-2); text-align: right; }
-.qrow .st { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-.qrow .msg { font-size: 11.5px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* 状态方块（非圆点）：像素语言里状态即像素 */
-.qdot { width: 8px; height: 8px; flex: none; }
+.qrow:hover { background: var(--hover); }
+.qrow .code { font: 500 12px/1.4 var(--mono); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qrow .name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.qrow .name .t { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qrow .prog { text-align: right; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.qrow .st { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.qrow .msg { font-size: 12.5px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qdot { width: 8px; height: 8px; flex: none; border-radius: 50%; }
 .qdot.done { background: var(--ok); }
-.qdot.run { background: var(--accent); animation: qpulse 1.1s steps(2) infinite; }
-.qdot.wait { background: none; border: 2px solid var(--ink-3); }
+.qdot.run { background: var(--teal-ink); animation: qpulse 1.1s var(--ease) infinite; }
+.qdot.wait { background: transparent; border: 2px solid var(--ink-2); }
 .qdot.err { background: var(--bad); }
 .qdot.skip { background: var(--ink-3); }
 @keyframes qpulse { 50% { opacity: .3; } }
-@media (prefers-reduced-motion: reduce) { .qdot.run { animation: none; } }
-.pulse { width: 8px; height: 8px; background: var(--ok); flex: none; box-shadow: 0 0 0 2px var(--ok-soft); }
-.pulse.bad { background: var(--bad); box-shadow: 0 0 0 2px var(--bad-soft); }
-.pulse.warn { background: var(--warn); box-shadow: 0 0 0 2px var(--warn-soft); }
+/* 等级任务：只读清单，按账号分组，组头带等级与完成进度 */
+.lvgroup { padding: 10px 18px 12px; }
+.lvgroup + .lvgroup { border-top: 1px solid var(--line); }
+.lvgroup > header { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+.lvgroup > header .who { gap: 8px; min-width: 0; }
+.lvgroup > header .who .nm { font-size: 14px; font-weight: 700; white-space: nowrap; }
+.lvprog { flex: 1; height: 6px; border-radius: 99px; background: var(--bg); overflow: hidden; }
+.lvprog i { display: block; height: 100%; border-radius: inherit; background: var(--teal); }
+.lvgroup > header .cnt { font-size: 12.5px; color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.lvrow {
+  display: grid; grid-template-columns: 112px minmax(0, 1fr) auto auto; gap: 10px; align-items: center;
+  margin-top: 4px; padding: 7px 10px; font-size: 13px; border-radius: 8px;
+  transition: background var(--t-fast) var(--ease);
+}
+.lvrow:hover { background: var(--hover); }
+.lvrow .code { font: 500 12px/1.4 var(--mono); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lvrow .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.main { min-width: 0; display: flex; flex-direction: column; }
-.topbar {
-  display: flex; align-items: center; gap: 12px; padding: 13px 22px;
-  border-bottom: 2px solid var(--line); background: var(--surface);
-  position: sticky; top: 0; z-index: var(--z-sticky);
+/* ── 配置 ─────────────────────────────────────────────────────────── */
+/* 同一行的卡片拉伸到等高（不写 align-items）：每张卡只保持自身内容高度的话，底边永远参差。 */
+#view-config .cgrid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 14px; }
+.c4 { grid-column: span 4; } .c6 { grid-column: span 6; } .c8 { grid-column: span 8; } .c12 { grid-column: span 12; }
+/* 1281–1660：第一排也按 6/6 分，与第二排同一条分缝；更窄的 4/12 下服务卡放不下单行地址，
+   会换成两行布局，把整排撑高约 70px。 */
+@media (min-width: 1281px) and (max-width: 1660px) {
+  #view-config .c4, #view-config .c8 { grid-column: span 6; }
 }
-.topbar h2 { font-size: 13px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
-.topbar .sep { color: var(--accent); font-weight: 700; }
-.topbar .meta { color: var(--ink-3); font-size: 11.5px; font-family: var(--mono); }
-.topbar .grow { flex: 1; }
-.view { padding: 20px 22px 60px; max-width: 1240px; width: 100%; }
-.view[hidden] { display: none; }
-
-/* ── 控件 ─────────────────────────────────────────────────────────── */
-/* 像素按钮：硬投影 + 按下位移，过渡用 steps() 制造跳变而非平滑缓动 */
-button {
-  font: inherit; font-size: 12.5px; letter-spacing: .02em;
-  color: var(--ink); background: var(--surface-2);
-  border: 2px solid var(--line); padding: 6px 12px; cursor: pointer;
-  box-shadow: var(--shadow-sm);
-  transition: transform .07s steps(2), box-shadow .07s steps(2),
-              background .12s, border-color .12s, color .12s;
-}
-button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
-button:active:not(:disabled) { transform: translate(3px, 3px); box-shadow: 0 0 0 0 transparent; }
-button:disabled { opacity: .45; cursor: default; }
-button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; }
-button.primary:hover:not(:disabled) { filter: brightness(1.12); color: var(--accent-ink); }
-button.ghost { background: transparent; }
-button.danger { color: var(--bad); }
-button.danger:hover:not(:disabled) { border-color: var(--bad); color: var(--bad); }
-button.xs { padding: 3px 8px; font-size: 11.5px; box-shadow: 2px 2px 0 0 rgba(0,0,0,.4); }
-button.xs:active:not(:disabled) { transform: translate(2px, 2px); }
-button.icon { padding: 6px 8px; }
-input, select {
-  font: inherit; font-size: 12.5px; color: var(--ink); background: var(--bg);
-  border: 2px solid var(--line); padding: 6px 10px; width: 100%;
-  box-shadow: inset 2px 2px 0 0 var(--inset);
-  transition: border-color .12s, box-shadow .12s;
-}
-input:focus, select:focus { outline: none; border-color: var(--accent); }
-/* checkbox / radio 必须显式重置宽度与内边距：通用规则 input{width:100%;padding:6px 10px}
-   会把它们撑开（border-box 下 padding 不可压缩，radio 实测被撑成 24×16 的矩形，
-   并把同行文字挤到折行）。 */
-input[type=checkbox], input[type=radio] { width: auto; padding: 0; accent-color: var(--accent); box-shadow: none; flex: none; }
-input[type=checkbox] { width: 16px; height: 16px; }
-/* 单选改方形：原生圆形与像素语言冲突，appearance:none 后自绘方块 + 内嵌孔 */
-input[type=radio] { appearance: none; -webkit-appearance: none; width: 15px; height: 15px; border: 2px solid var(--line); background: var(--bg); cursor: pointer; transition: border-color .12s, background .12s; }
-input[type=radio]:checked { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 2px var(--bg); }
-label.fld { display: block; margin-bottom: 14px; }
-label.fld > .lb { display: block; font-size: 11.5px; color: var(--ink-2); margin-bottom: 5px; letter-spacing: .04em; }
-label.fld > .hint { display: block; font-size: 11px; color: var(--ink-3); margin-top: 4px; }
-.inline { display: flex; align-items: center; gap: 9px; }
-/* flex 容器里的按钮必须禁收缩：input 的 width:100% 会把它压到最小内容宽，
-   中文按钮随即逐字断行（「显示」会被拆成竖排两行）。 */
-.inline > input { min-width: 0; }
-.inline > button { flex: none; }
-
-/* ── 统计条（观测区）──────────────────────────────────────────────── */
-.stats {
-  display: grid; grid-template-columns: repeat(6, 1fr);
-  border: 2px solid var(--line); background: var(--surface);
-  overflow: hidden; margin-bottom: 18px; box-shadow: var(--shadow);
-}
-@media (max-width: 980px) { .stats { grid-template-columns: repeat(3, 1fr); } }
-@media (max-width: 560px) { .stats { grid-template-columns: repeat(2, 1fr); } }
-.stat { padding: 13px 15px; border-right: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); }
-.stat .v { font: 700 24px/1.15 var(--mono); font-variant-numeric: tabular-nums; letter-spacing: -.01em; white-space: nowrap; }
-.stat .k { color: var(--ink-3); font-size: 10.5px; margin-top: 5px; letter-spacing: .1em; }
-.stat.good .v { color: var(--ok); } .stat.warn .v { color: var(--warn); } .stat.bad .v { color: var(--bad); }
-
-/* ── 面板块 ───────────────────────────────────────────────────────── */
-.box {
-  background: var(--surface); border: 2px solid var(--line);
-  box-shadow: var(--shadow); margin-bottom: 18px; overflow: hidden;
-}
-.box > header {
-  display: flex; align-items: center; gap: 11px; padding: 10px 15px;
-  border-bottom: 2px solid var(--line); background: var(--surface-2);
-}
-/* 面板标题前的缺角方块标记（与品牌标记同族） */
-.box > header h3 { font-size: 12px; font-weight: 700; letter-spacing: .06em; display: flex; align-items: center; gap: 8px; }
-.box > header h3::before {
-  content: ""; width: 8px; height: 8px; flex: none; background: var(--accent);
-  clip-path: polygon(0 0, 100% 0, 100% 55%, 55% 55%, 55% 100%, 0 100%);
-}
-.box > header .grow { flex: 1; }
-.box > header .note { color: var(--ink-3); font-size: 11.5px; }
-.box .pad { padding: 16px; }
-
-/* ── 账号表（签名元素：健康色条 + 积分量条）───────────────────────── */
-.tbl-wrap { overflow-x: auto; }
-.acc { width: 100%; border-collapse: collapse; font-size: 12.5px; min-width: 640px; }
-.acc th {
-  text-align: left; font-weight: 700; font-size: 10.5px; color: var(--ink-3);
-  padding: 8px 10px; border-bottom: 2px solid var(--line); white-space: nowrap;
-  letter-spacing: .08em; text-transform: uppercase; background: var(--surface-2);
-}
-.acc td { padding: 10px; border-bottom: 1px solid var(--line-soft); vertical-align: middle; }
-.acc tr:last-child td { border-bottom: none; }
-.acc tbody tr:hover { background: var(--surface-2); }
-/* 健康色条用真实单元格（td.mark）实现，而不是 tr::before 伪元素：
-   伪元素在表格行内会被浏览器当作匿名单元格插入行首，整行内容右移一列、
-   与表头错位——窗口越宽列越宽越明显。 */
-.acc .mark { width: 4px; min-width: 4px; padding: 0; }
-.acc .mark i { display: block; width: 4px; height: 100%; min-height: 38px; background: var(--ok); }
-.acc tbody tr.cool .mark i { background: var(--warn); }
-.acc tbody tr.off .mark i { background: var(--bad); }
-/* 模型表无色条（健康指示只属于账号表）。 */
-.acc.md .mark { display: none; }
-/* 操作列用 width:1px + nowrap 的经典技巧：列宽恰为内容宽，其余列按内容自适应 */
-.acc .c-acts { width: 1px; white-space: nowrap; }
-/* 档位标签列：允许换行在标签之间（不拆字），并给足最小宽度 */
-.acc .efs { min-width: 150px; }
-.acc .efs .tag { margin: 1px 0; }
-/* 模型表：紧凑一些，7 列在常见窗口下尽量免横向滚动 */
-.acc.md { min-width: 700px; }
-.acc.md th, .acc.md td { padding: 9px 8px; }
-.who { min-width: 118px; max-width: 200px; }
-#taskTable .who { max-width: 360px; }
-#taskTable .who .nm, #taskTable .who .id { white-space: normal; word-break: break-all; }
-.who .nm { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.who .id { font-family: var(--mono); font-size: 11px; color: var(--ink-3); margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.realm-tag {
-  display: inline-block; margin-left: 6px; padding: 1px 5px; font: 700 9.5px/1.5 var(--mono);
-  color: var(--accent); background: var(--accent-soft);
-  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
-  vertical-align: 1px; letter-spacing: .06em; text-transform: uppercase;
-}
-.realm-row { display: flex; align-items: center; gap: 14px; padding: 4px 0 10px; }
-.realm-opt { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); cursor: pointer; white-space: nowrap; }
-.realm-opt input { accent-color: var(--accent); margin: 0; box-shadow: none; }
-.num { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.usage-cell { min-width: 268px; }
-.usage-line {
-  display: inline-flex; align-items: center; gap: 4px; max-width: 100%;
-  font: 700 11px/1.3 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap;
-}
-.usage-item {
-  display: inline-flex; align-items: baseline; padding: 3px 6px; border: 1px solid transparent;
-  background: var(--surface-2);
-}
-.usage-item b { font-weight: 700; }
-.usage-item em { margin-left: 2px; font: 500 10px/1 var(--mono); font-style: normal; }
-.usage-count { color: var(--accent); background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
-.usage-total {
-  color: var(--accent); background: var(--accent-soft);
-  border-color: color-mix(in srgb, var(--accent) 42%, transparent);
-  box-shadow: inset 2px 0 0 0 var(--accent);
-}
-.usage-total b { font-size: 11.5px; letter-spacing: -.01em; }
-.usage-total em { color: var(--ink-2); }
-.usage-latency { color: var(--warn); background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
-.usage-rate { color: var(--ok); background: var(--ok-soft); border-color: color-mix(in srgb, var(--ok) 30%, transparent); }
-.cred { min-width: 84px; }
-.cred .n { font-family: var(--mono); font-variant-numeric: tabular-nums; font-size: 12.5px; white-space: nowrap; }
-.cred .n .of { color: var(--ink-3); font-size: 11px; }
-/* 量条走 dither：实心块之间留缝，读出像素颗粒感 */
-.bar { height: 8px; background: var(--bg); border: 1px solid var(--line); margin-top: 6px; overflow: hidden; max-width: 92px; }
-/* transform-origin 左端：量条的生长动效走 scaleX（合成层动画，不触发重排）。 */
-.bar i { display: block; height: 100%; transform-origin: left; background-image: repeating-linear-gradient(90deg, var(--accent) 0 3px, transparent 3px 5px); }
-.tag {
-  display: inline-flex; align-items: center; gap: 5px; padding: 2px 8px;
-  font-size: 10.5px; font-weight: 700; white-space: nowrap; letter-spacing: .05em;
-  border: 1px solid transparent;
-}
-.tag.ok { background: var(--ok-soft); color: var(--ok); border-color: color-mix(in srgb, var(--ok) 35%, transparent); }
-.tag.warn { background: var(--warn-soft); color: var(--warn); border-color: color-mix(in srgb, var(--warn) 35%, transparent); }
-.tag.bad { background: var(--bad-soft); color: var(--bad); border-color: color-mix(in srgb, var(--bad) 35%, transparent); }
-.tag.mute { background: var(--surface-2); color: var(--ink-3); border-color: var(--line); }
-.acts { display: flex; gap: 5px; justify-content: flex-end; white-space: nowrap; }
-.acts button { padding: 3px 7px; font-size: 11.5px; white-space: nowrap; flex: none; box-shadow: 2px 2px 0 0 rgba(0,0,0,.4); }
-
-/* ── 积分明细 ─────────────────────────────────────────────────────
-   账号表积分列的第二行（快过期）与「积分明细」页的来源构成条。
-   构成条沿用量条的抖动纹理：各来源分段用三种缝宽区分，段间留 2px 底色缝——
-   单一强调色的约束下，这是能把「几类来源各占多少」读出来的最小做法。 */
-.acc td.cred.click { cursor: pointer; }
-.acc tbody tr:hover td.cred.click .n { text-decoration: underline dotted; text-underline-offset: 3px; }
-.cellsub { margin-top: 3px; font-size: 11px; color: var(--ink-3); white-space: nowrap; }
-.cellsub.warn { color: var(--warn); }
-.cellsub.warn::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 5px; background: var(--warn); vertical-align: 1px; }
-.acc td.exp-soon { color: var(--warn); }
-.acc td.exp-over { color: var(--bad); }
-.acc.cr .who { max-width: 150px; }
-.crcomp { min-width: 170px; max-width: 230px; }
-.stack { display: flex; gap: 2px; height: 8px; background: var(--bg); border: 1px solid var(--line); overflow: hidden; }
-.stack i { display: block; flex: none; min-width: 2px; height: 100%; background-image: repeating-linear-gradient(90deg, var(--accent) 0 3px, transparent 3px 5px); }
-.stack i.s1 { background-image: repeating-linear-gradient(90deg, var(--accent) 0 3px, transparent 3px 8px); }
-.stack i.s2 { background-image: repeating-linear-gradient(90deg, var(--accent) 0 3px, transparent 3px 12px); }
-.comp { margin-top: 5px; font-size: 11px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.comp b { color: var(--ink); font-weight: 700; }
-
-.empty { padding: 40px 20px; text-align: center; color: var(--ink-3); }
-.empty .big { font-size: 13px; color: var(--ink-2); margin-bottom: 6px; }
-
-/* ── 日志（终端质感）────────────────────────────────────────────── */
-#logBox {
-  max-height: 440px; overflow: auto; margin: 0; padding: 14px 16px;
-  font: 11.5px/1.75 var(--mono); white-space: pre-wrap; word-break: break-all; color: var(--ink-2);
-  background: var(--bg);
-  background-image: repeating-linear-gradient(0deg, var(--grid) 0 1px, transparent 1px 4px);
-}
-#logBox .ln { display: block; }
-#logBox .ln.e { color: var(--bad); }
-#logBox .ln.w { color: var(--warn); }
-
-/* ── 用量统计（消费计量）────────────────────────────────────────────
-   本页的签名元素是「消费节律」柱图：每根柱子由 3px/5px 的抖动块自下而上堆成
-   （与积分量条同一套纹理语言，只是把方向转成纵向），从 2px 基线往上长——读起来
-   像一台计量表，而不是圆角+渐变的通用图表。全页只有这一处用重手法，其余区块
-   沿用既有的观测条与表格语言。 */
-
-/* 累计头条：全页层级最高的一次观测。它与下方"区间"区块是两个数据源
-   （池内长期累计 vs 统计文件窗口），用 2px 线硬隔开并各自标注口径——
-   两个口径混在一处是这一页最容易误读的地方。
-   注：内层容器叫 .top 而不是 .main——.main 是壳层主区（flex-direction: column），
-   同名会让这里的横向排布被扭转成竖排且交叉轴右对齐。 */
-.hero { border: 2px solid var(--line); background: var(--surface); box-shadow: var(--shadow); margin-bottom: 18px; }
-.hero .top { display: flex; align-items: flex-end; gap: 30px; padding: 17px 19px 15px; flex-wrap: wrap; }
-.hero .big { display: flex; align-items: baseline; gap: 7px; }
-.hero .big b { font: 700 40px/1 var(--mono); font-variant-numeric: tabular-nums; letter-spacing: -.02em; color: var(--accent); }
-.hero .big i { font: 500 12px/1 var(--mono); font-style: normal; color: var(--ink-3); letter-spacing: .12em; }
-.hero .big .lb { font-size: 10.5px; color: var(--ink-3); letter-spacing: .1em; align-self: flex-end; padding-bottom: 3px; }
-/* 支撑读数推到右端：头条读作"左侧一个大数 + 右侧一组支撑值"的双锚点表头，
-   比全部挤在左边留出半行空白更像是刻意的版式。窄屏换行后取消右推，
-   否则第二行会被整体顶到右边。 */
-.hero .side { display: flex; gap: 26px; flex-wrap: wrap; margin-left: auto; }
-@media (max-width: 900px) { .hero .side { margin-left: 0; } }
-.hero .side .v { font: 700 15px/1.15 var(--mono); font-variant-numeric: tabular-nums; }
-.hero .side .k { font-size: 10.5px; color: var(--ink-3); letter-spacing: .08em; margin-top: 5px; }
-.hero .foot { padding: 9px 19px; border-top: 1px solid var(--line-soft); background: var(--surface-2); font-size: 11.5px; color: var(--ink-3); }
-
-/* 口径切换行：区间口径只作用于下面的观测条与图表；累计口径在头条里，互不干扰。 */
-.rngrow { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
-.rngrow .note { color: var(--ink-3); font-size: 11.5px; }
-
-/* 图表：三行共用同一套 grid 轨道（auto-columns 1fr + 相同 gap），
-   柱、请求量细条、刻度标签因此天然对齐，无需测量像素。 */
-.chart { padding: 16px 16px 12px; }
-.plot, .strip, .scale { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; }
-/* 柱体与细条用百分比高度，故行高必须是确定值、且各自有满高的容体——
-   否则百分比高度回退成 auto，柱子会塌成 0。 */
-.plot { height: 196px; border-bottom: 2px solid var(--line); }
-.strip { height: 24px; margin-top: 3px; }
-.scale { margin-top: 6px; }
-.scale span {
-  font: 500 9.5px/1 var(--mono); color: var(--ink-3); text-align: center;
-  white-space: nowrap; overflow: hidden; letter-spacing: .04em;
-}
-.col, .col-r { height: 100%; display: flex; align-items: flex-end; }
-.col { cursor: crosshair; outline-offset: 2px; }
-/* 柱体用纵向抖动：实心块之间留 2px 缝，与积分量条（横向 3px/5px）同族。 */
-.col .fill {
-  width: 100%; height: var(--h);
-  background-image: repeating-linear-gradient(0deg, var(--accent) 0 3px, transparent 3px 5px);
-  transform-origin: bottom;
-}
-/* 零值柱留一条地面刻线：否则空档看起来像"没数据"，而它其实是"那天真的没有"。 */
-.col.zero .fill { height: 2px; background-image: none; background: var(--line); }
-.col:hover .fill, .col.on .fill { background-color: var(--accent-soft); }
-.col.on .fill { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); }
-/* 峰值柱顶一道横杠：给整张图一个比例参照（无刻度柱图读不出量级）。 */
-.col.peak .fill { position: relative; }
-.col.peak .fill::after {
-  content: ""; position: absolute; left: -2px; right: -2px; top: -3px; height: 2px; background: var(--accent);
-}
-/* 请求量细条：同一时间轴上的第二变量（调用了多少次），用次级色阶，
-   不与 token 柱争视觉——它回答的是"什么时候被限流过"。 */
-.strip .r { width: 100%; height: var(--r); background: var(--ink-3); opacity: .72; min-height: 2px; }
-.strip .r.zero { background: var(--line); opacity: 1; height: 1px; }
-.chart .legend {
-  display: flex; align-items: center; gap: 16px; margin-top: 10px;
-  font-size: 10.5px; color: var(--ink-3); letter-spacing: .06em;
-}
-.chart .legend i { display: inline-block; width: 10px; height: 8px; margin-right: 5px; vertical-align: -1px; }
-.chart .legend .lg-tok i { background-image: repeating-linear-gradient(0deg, var(--accent) 0 3px, transparent 3px 5px); }
-.chart .legend .lg-req i { background: var(--ink-3); opacity: .72; }
-/* 仪表读数槽：悬停/聚焦某根柱子时在这里出该点的明细，读数固定在一处刷新——
-   像仪器的一个数字窗口，而不是跟着鼠标跑的浮层（浮层要处理边缘翻转，且会挡住图）。 */
-.readout { font: 700 11.5px/1.3 var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.readout b { color: var(--accent); }
-.readout .bad { color: var(--bad); }
-
-/* 排行两表并排（窄屏堆叠）：模型与账号，同一套 .acc 表格语言 + 积分列的抖动量条。 */
-.duo { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; align-items: start; }
-.duo > .box { margin-bottom: 0; }
-@media (max-width: 1000px) { .duo { grid-template-columns: 1fr; } }
-.duo .acc { min-width: 0; }
-.duo .acc th, .duo .acc td { padding: 8px 9px; }
-.duo .who { min-width: 0; }
-
-/* ── 配置表单 ─────────────────────────────────────────────────────── */
-.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; }
-.grid3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0 16px; }
-@media (max-width: 860px) { .grid2, .grid3 { grid-template-columns: 1fr; } }
-fieldset { border: none; margin-bottom: 6px; }
-legend { font-size: 11.5px; color: var(--ink-3); font-weight: 700; padding-bottom: 10px; letter-spacing: .06em; }
-.hr { height: 2px; background: var(--line-soft); margin: 4px 0 16px; }
-.switch { display: flex; align-items: center; justify-content: space-between; padding: 9px 0; }
-.switch .lb { font-size: 12.5px; }
+.card > .pad { padding: 4px 18px 16px; }
+.padstate { padding: 4px 18px 12px; }
+.dlg .tbl-wrap { flex: none; border: 1px solid var(--line); border-radius: 10px; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 18px; }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 16px; }
+/* 开关与字段同排：字段去掉底边距，开关才会对准输入框的中线（而不是连底边距一起居中） */
+.swrow > .fld { margin-bottom: 0; }
+.hr { height: 1px; margin: 6px 0 14px; background: var(--line); }
+.fldnote { margin-top: 10px; font-size: 12px; color: var(--ink-2); }
+/* 保存条吸底悬浮 */
 .savebar {
-  display: flex; align-items: center; gap: 12px; padding: 12px 16px;
-  border: 2px solid var(--line); background: var(--surface-2);
-  position: sticky; bottom: 0; box-shadow: var(--shadow);
+  position: sticky; bottom: 0; display: flex; align-items: center; gap: 10px;
+  margin-top: 14px; padding: 10px 10px 10px 18px;
+  background: var(--card); border-radius: 999px; box-shadow: var(--shadow-pop);
 }
-.savebar .grow { flex: 1; }
-.restart-note { color: var(--warn); font-size: 12px; }
+.restart-note { font-size: 13px; color: var(--warn-ink); }
+
+/* ── 日志 ─────────────────────────────────────────────────────────── */
+#logBox {
+  flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 6px 6px 14px 18px;
+  font: 400 13px/1.8 var(--mono); color: var(--ink); white-space: pre-wrap; overflow-wrap: anywhere;
+}
+#logBox .ln { display: block; padding: 1px 12px; border-radius: 6px; transition: background var(--t-fast) var(--ease); }
+#logBox .ln:hover { background: var(--hover); }
+#logBox .ln.e { color: var(--bad-ink); }
+#logBox .ln.w { color: var(--warn-ink); }
+#logBox .lt { margin-right: 12px; color: var(--ink-2); }
+.lch {
+  display: inline-block; height: 18px; padding: 0 7px; margin-right: 10px; border-radius: 999px;
+  font: 600 12px/18px var(--font); font-style: normal; vertical-align: 1px;
+}
+.lch.c-task { background: var(--teal-soft); color: var(--teal-ink); }
+.lch.c-chat { background: var(--ok-soft); color: var(--ok-ink); }
+.lch.c-sys { background: var(--bg); color: var(--ink-2); }
 
 /* ── 弹层 ─────────────────────────────────────────────────────────── */
-/* 遮罩用点阵而非模糊：像素风里模糊是脏的，网点才是本体 */
 .veil {
-  position: fixed; inset: 0; display: none; z-index: var(--z-veil);
-  background-color: rgba(4,7,12,.74);
-  background-image: repeating-linear-gradient(45deg, rgba(0,0,0,.35) 0 2px, transparent 2px 4px);
+  position: fixed; inset: 0; z-index: var(--z-veil); display: none;
+  align-items: center; justify-content: center; padding: 20px; background: var(--veil);
 }
-.veil.on { display: flex; align-items: center; justify-content: center; padding: 20px; }
+.veil.on { display: flex; animation: veilIn var(--t-base) var(--ease) both; }
+@keyframes veilIn { from { opacity: 0; } to { opacity: 1; } }
+/* 进入：遮罩淡入，弹层自下 10px 浮起并从 .97 展开 */
 .dlg {
-  background: var(--surface); border: 2px solid var(--accent);
-  width: 560px; max-width: 100%; max-height: 86vh; display: flex; flex-direction: column;
-  box-shadow: var(--shadow-lg);
+  display: flex; flex-direction: column; width: 560px; max-width: 100%; max-height: 88vh;
+  background: var(--card); border-radius: 18px; box-shadow: var(--shadow-pop); overflow: hidden;
+  animation: dlgIn var(--t-enter) var(--ease) both;
 }
-.dlg header { padding: 15px 18px 12px; border-bottom: 2px solid var(--line); background: var(--surface-2); }
-.dlg header h3 { font-size: 13.5px; font-weight: 700; letter-spacing: .06em; display: flex; align-items: center; gap: 8px; }
-.dlg header h3::before {
-  content: ""; width: 8px; height: 8px; flex: none; background: var(--accent);
-  clip-path: polygon(0 0, 100% 0, 100% 55%, 55% 55%, 55% 100%, 0 100%);
-}
-.dlg header .hint { color: var(--ink-3); font-size: 11.5px; margin-top: 5px; }
-.dlg .body { padding: 16px 18px; overflow: auto; }
-.dlg footer { padding: 12px 18px; border-top: 2px solid var(--line); display: flex; gap: 9px; background: var(--surface-2); }
-.dlg footer .grow { flex: 1; }
+@keyframes dlgIn { from { opacity: 0; transform: translateY(10px) scale(.97); } to { opacity: 1; transform: none; } }
+.dlg > header { flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 20px 22px 16px; border-bottom: 1px solid var(--line); }
+.dlg > header h3 { display: flex; align-items: baseline; gap: 10px; font-size: 17px; font-weight: 700; white-space: nowrap; }
+.dlg > header h3 .hint { font-size: 13px; font-weight: 500; color: var(--ink-2); }
+.dlg > header .hint { max-width: 62%; font-size: 12.5px; line-height: 1.55; color: var(--ink-2); text-align: right; }
+/* 积分明细弹层头的元信息：uid 单独一行等宽字体，其余一行，免得拼成一条长句。 */
+#crMeta { display: flex; flex-direction: column; align-items: flex-end; }
+#crMeta .uid { font: 500 12.5px/1.55 var(--mono); color: var(--teal-ink); user-select: all; overflow-wrap: anywhere; }
+.dlg .body { flex: 1; min-height: 0; overflow: auto; padding: 18px 22px; }
+.dlg footer { flex: none; display: flex; align-items: center; gap: 8px; padding: 14px 22px; border-top: 1px solid var(--line); }
+.dlg.crdlg { width: 1160px; }
 .url {
-  background: var(--bg); border: 2px solid var(--line);
-  padding: 11px 12px; font: 11.5px var(--mono); word-break: break-all; color: var(--accent);
-  margin: 8px 0 12px; user-select: all; box-shadow: inset 2px 2px 0 0 var(--inset);
+  margin: 10px 0 12px; padding: 12px 14px; border-radius: var(--r-ctl); background: var(--bg);
+  font: 500 13px/1.5 var(--mono); color: var(--teal-ink); overflow-wrap: anywhere; user-select: all;
 }
-.state { font-size: 12.5px; color: var(--ink-2); display: flex; align-items: center; gap: 8px; }
-.state.ok { color: var(--ok); } .state.err { color: var(--bad); }
-
-/* 积分明细弹层：比默认弹层宽（逐包表有 9 列），内部分块不用硬投影——
-   弹层自身已经浮在遮罩上，再给每个子块投影就脏了。 */
-.dlg.crdlg { width: 1120px; }
-.dlg .crbox { border-width: 1px; box-shadow: none; margin-bottom: 14px; }
-.dlg .crbox > header { padding: 7px 12px; border-bottom-width: 1px; }
-.dlg .crbox > header h3 { font-size: 11.5px; }
-.dlg .crstats { margin-bottom: 14px; }
-.dlg .crstats .stat { padding: 10px 13px; }
-.dlg .crstats .stat .v { font-size: 19px; }
-.dlg .crstats .stat .v .of { color: var(--ink-3); font-size: 12px; font-weight: 500; }
-.crchips { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px; }
-.crchips .chip b { margin-left: 5px; font-variant-numeric: tabular-nums; }
-.crchips .chip.zero { opacity: .5; }
-.crchips .chip.urgent b { color: var(--warn); }
-.crchips .chip.overdue b { color: var(--bad); }
-.crchips .chip.on { opacity: 1; background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 700; }
-.crchips .chip.on b { color: var(--accent-ink); }
+.realm-row { display: flex; align-items: center; gap: 18px; padding: 2px 0 10px; }
+.realm-opt { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+/* 积分明细弹层：概览六格 → 按来源 → 到期分桶 → 逐包 → 上游全部字段 */
+.dlg .crstats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; margin-bottom: 14px; padding: 4px; border-radius: var(--r-card); background: var(--bg); }
+.dlg .crstats .cs { padding: 9px 12px; min-width: 0; }
+.dlg .crstats .cs b { display: block; font-size: 20px; line-height: 1.15; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dlg .crstats .cs b .of { font-size: 12.5px; font-weight: 500; color: var(--ink-2); }
+.dlg .crstats .cs span { font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.dlg .crstats .cs.ok b { color: var(--ok-ink); }
+.dlg .crstats .cs.warn b { color: var(--warn-ink); }
+.dlg .crstats .cs.bad b { color: var(--bad-ink); }
+.dlg .crbox { margin-bottom: 14px; border: 1px solid var(--line); box-shadow: none; }
+.dlg .crbox > header { min-height: 46px; padding: 6px 14px; }
+.dlg .crbox > header h3 { font-size: 14px; }
+.crchips { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 14px; }
+.crchips .chip { height: 30px; padding: 0 12px; border-radius: 999px; background: var(--bg); color: var(--ink-2); font-weight: 500; }
+.crchips .chip b { margin-left: 6px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+/* 计数为 0 的分桶靠字重区分，不靠透明度压暗——标签仍要读得清。 */
+.crchips .chip.zero b { font-weight: 500; color: inherit; }
+.crchips .chip.urgent b { color: var(--warn-ink); }
+.crchips .chip.overdue b { color: var(--bad-ink); }
+.crchips .chip.on, .crchips .chip.on:hover:not(:disabled) { background: var(--teal); color: #fff; }
+.crchips .chip.on b { color: #fff; }
 .acc tbody tr.crpkg { cursor: pointer; }
-.acc tbody tr.crpkg.open td { background: var(--surface-2); border-bottom: none; }
-.crraw td { padding: 10px 14px; background: var(--bg); border-bottom: 1px solid var(--line-soft); }
-.rawgrid { display: grid; grid-template-columns: 230px minmax(0, 1fr) 230px minmax(0, 1fr); column-gap: 18px; font-size: 11.5px; }
-.rawgrid .rk { padding: 3px 0; border-bottom: 1px solid var(--line-soft); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rawgrid .rk small { margin-left: 6px; color: var(--ink-3); font-size: 10.5px; }
-.rawgrid .rv { padding: 3px 0; border-bottom: 1px solid var(--line-soft); word-break: break-all; font-variant-numeric: tabular-nums; }
-.rawgrid i.null { color: var(--ink-3); font-style: normal; }
-@media (max-width: 900px) { .dlg.crdlg { width: 100%; } .rawgrid { grid-template-columns: 160px minmax(0, 1fr); } }
-/* 光标式省略号：终端里等待就是这样闪的 */
-.dots::after { content: "▊"; color: var(--accent); margin-left: 4px; animation: blink 1s steps(2) infinite; }
-@keyframes blink { 50% { opacity: 0; } }
+.acc tbody tr.crpkg.open td { background: var(--hover); border-bottom: 0; }
+.crraw td { padding: 12px 16px 16px; background: var(--bg); border-bottom: 1px solid var(--line); }
+.rawgrid { display: grid; grid-template-columns: 230px minmax(0, 1fr) 230px minmax(0, 1fr); column-gap: 18px; font-size: 12.5px; }
+.rawgrid .rk { padding: 4px 0; border-bottom: 1px solid var(--line); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rawgrid .rk small { margin-left: 6px; color: var(--ink-2); font-size: 12px; }
+.rawgrid .rv { padding: 4px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.rawgrid i.null { color: var(--ink-2); font-style: normal; }
 
-/* ── Toast ───────────────────────────────────────────────────────── */
-#toasts { position: fixed; right: 20px; bottom: 20px; z-index: var(--z-toast); display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
-.tst {
-  background: var(--raise); border: 2px solid var(--line); border-left: 4px solid var(--ink-3);
-  padding: 10px 14px; font-size: 12.5px; box-shadow: var(--shadow); max-width: 380px;
+/* ── Toast ────────────────────────────────────────────────────────── */
+#toasts {
+  position: fixed; right: 24px; bottom: 24px; z-index: var(--z-toast);
+  display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none;
 }
-.tst.ok { border-left-color: var(--ok); } .tst.err { border-left-color: var(--bad); }
+.tst {
+  max-width: 420px; padding: 12px 16px 12px 14px; border-radius: 12px;
+  background: var(--card); box-shadow: var(--shadow-pop); font-size: 13.5px;
+  animation: tstIn var(--t-enter) var(--ease) both;
+}
+.tst::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 10px; border-radius: 50%; background: var(--ink-3); vertical-align: 0; }
+.tst.ok::before { background: var(--ok); }
+.tst.err::before { background: var(--bad); }
+.tst.out { animation: tstOut var(--t-base) var(--ease-in) both; }
+@keyframes tstIn { from { opacity: 0; transform: translateY(10px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes tstOut { to { opacity: 0; transform: translateY(6px) scale(.98); } }
 
+/* ── 窄屏兜底：主目标是 1920×1080，这里只保证不破版 ───────────────── */
+@media (max-width: 1560px) {
+  #view-accounts > .row, #view-credits > .row { grid-template-columns: repeat(4, minmax(0, 1fr)) 330px; }
+  #view-stats > .row.c { grid-template-columns: minmax(0, 1fr) 340px; }
+  .kpi-val b, .hero-val b { font-size: 26px; }
+  .hero-val.big b { font-size: 32px; }
+}
+/* 矮屏（1366×768、1536×864 一类）：统计页各行收紧，深绿汇总卡保底高度，正文不被裁 */
+@media (max-height: 880px) and (min-width: 1281px) {
+  #view-stats { grid-template-rows: auto 108px minmax(290px, 1.2fr) minmax(0, 1fr); }
+  #view-stats .kpi-val { padding-top: 10px; }
+  .hero { padding: 12px 16px; }
+  .hero-label.gap { margin-top: 10px; }
+  .hero-val.big b { font-size: 30px; }
+  .hero-grid { gap: 8px 12px; margin-top: 10px; }
+  .hero-note { padding-top: 8px; font-size: 12px; }
+}
+@media (max-width: 1280px) {
+  .shell { grid-template-columns: 72px minmax(0, 1fr); }
+  .brand { justify-content: center; padding: 0; }
+  .brand .txt, .gl, .nav a span, .gatecard .txt, .credit { display: none; }
+  .nav a { justify-content: center; padding: 0; }
+  .gatecard { justify-content: center; }
+  .kpi-val b { font-size: 24px; }
+  .hero-val b { font-size: 26px; }
+  .hero-val.big b { font-size: 30px; }
+  #view-accounts, #view-credits, #view-stats, #view-taskscenter { display: flex; flex-direction: column; overflow: auto; }
+  #view-accounts > .row, #view-credits > .row { grid-template-columns: repeat(2, minmax(0, 1fr)); flex: none; }
+  #view-accounts > .card, #view-credits > .card { flex: none; max-height: 560px; }
+  .row.k { grid-template-columns: repeat(3, minmax(0, 1fr)); flex: none; }
+  /* 统计页的骨架选择器带 ID，覆盖时也得带 ID，否则压不过 */
+  #view-stats > .row.k { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #view-stats > .row.c, #view-stats > .row.t { grid-template-columns: minmax(0, 1fr); flex: none; }
+  #view-stats > .row.c > .card:first-child { min-height: 380px; }
+  #view-taskscenter > .card { flex: none; max-height: 620px; }
+  #view-config .c4, #view-config .c6, #view-config .c8 { grid-column: span 12; }
+}
 @media (max-width: 760px) {
-  .shell { grid-template-columns: 1fr; }
-  .nav { position: static; height: auto; flex-direction: row; align-items: center; overflow-x: auto; border-right: none; border-bottom: 2px solid var(--line); }
-  .nav ul { display: flex; padding: 8px; } .nav .sig { border: none; }
-  .stat { border-right: none; border-bottom: 1px solid var(--line-soft); }
+  .shell { position: static; inset: auto; margin: 8px; grid-template-columns: minmax(0, 1fr); }
+  body { overflow: auto; }
+  .nav { padding: 12px; }
+  .brand { justify-content: flex-start; padding: 0 4px; }
+  .brand .txt { display: block; }
+  .menu { display: flex; gap: 4px; margin-top: 12px; overflow-x: auto; overflow-y: hidden; }
+  /* 窄屏不分组：全部导航项横向排成一行，靠横滑切换，任何页面都不能进不去 */
+  .grp { display: contents; }
+  .gl { display: none; }
+  .grp + .grp { margin-top: 0; }
+  .nav a { flex: none; padding: 0 12px; }
+  .nav a span { display: inline; }
+  .navpill, .foot { display: none; }
+  /* 滑块在窄屏隐藏，当前项改为自己上底色（否则是白字落白底） */
+  .nav a.on, .nav a.on:hover { background: var(--teal); }
+  .well { margin: 0 0 8px; padding: 10px; }
+  .topbar { height: auto; flex-wrap: wrap; padding: 12px; }
+  .well .grow { display: none; }
+  .row, .kpis, .row.k, #view-accounts > .row, #view-credits > .row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #view-stats > .row.k { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* 汇总卡要同时放下大数字和进度环，半幅放不下，横跨两列 */
+  #view-accounts > .row > .hero { grid-column: 1 / -1; }
+  #view-credits > .row > .ringcard { grid-column: 1 / -1; }
+  .legend li { line-height: 19px; }
+  /* 弹层底栏的按钮组放不下时换行，不被顶出屏幕 */
+  .dlg footer { flex-wrap: wrap; row-gap: 8px; }
+  .dlg footer .grow { display: none; }
+  .grid2 { grid-template-columns: minmax(0, 1fr); }
+  .toolbar { flex-wrap: wrap; row-gap: 8px; }
+  .legendrow { flex-wrap: wrap; row-gap: 6px; margin-left: 0; }
+  .legendrow span { white-space: nowrap; }
+  .card > header { flex-wrap: wrap; }
+  .tbl-wrap { overflow-x: auto; }
+  table.acc { min-width: 860px; }
+  .dlg.crdlg { width: 100%; }
+  .dlg .crstats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .rawgrid { grid-template-columns: 150px minmax(0, 1fr); }
+  .qrow { grid-template-columns: 110px minmax(0, 1fr) auto; }
+  .qrow .msg, .qrow .prog { display: none; }
 }
 </style>
 </head>
 <body>
 <div class="shell">
-  <nav class="nav">
+  <nav class="nav" aria-label="主导航">
     <div class="brand">
-      <div class="name">
-        <!-- 像素 Buddy 猫头：16×16 网格，16 个 rect 拼出双耳方脸 + 挖空双眼 + 鼻 -->
-        <svg class="logo" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="1" width="2" height="1"/><rect x="11" y="1" width="2" height="1"/><rect x="2" y="2" width="4" height="1"/><rect x="10" y="2" width="4" height="1"/><rect x="2" y="3" width="12" height="1"/><rect x="1" y="4" width="14" height="3"/><rect x="1" y="7" width="3" height="2"/><rect x="6" y="7" width="4" height="2"/><rect x="12" y="7" width="3" height="2"/><rect x="1" y="9" width="14" height="1"/><rect x="1" y="10" width="6" height="1"/><rect x="9" y="10" width="6" height="1"/><rect x="1" y="11" width="14" height="1"/><rect x="2" y="12" width="12" height="1"/><rect x="3" y="13" width="10" height="1"/><rect x="4" y="14" width="8" height="1"/></svg>
-        workbuddy-free
+      <!-- Buddy 猫头：16×16 网格，16 个 rect 拼出双耳方脸 + 挖空双眼 + 鼻 -->
+      <span class="mark" aria-hidden="true"><svg viewBox="0 0 16 16"><rect x="3" y="1" width="2" height="1"/><rect x="11" y="1" width="2" height="1"/><rect x="2" y="2" width="4" height="1"/><rect x="10" y="2" width="4" height="1"/><rect x="2" y="3" width="12" height="1"/><rect x="1" y="4" width="14" height="3"/><rect x="1" y="7" width="3" height="2"/><rect x="6" y="7" width="4" height="2"/><rect x="12" y="7" width="3" height="2"/><rect x="1" y="9" width="14" height="1"/><rect x="1" y="10" width="6" height="1"/><rect x="9" y="10" width="6" height="1"/><rect x="1" y="11" width="14" height="1"/><rect x="2" y="12" width="12" height="1"/><rect x="3" y="13" width="10" height="1"/><rect x="4" y="14" width="8" height="1"/></svg></span>
+      <div class="txt">
+        <div class="name">WorkBuddy Free</div>
+        <div class="sub" id="navSub">控制台</div>
       </div>
-      <div class="sub" id="navSub">控制台</div>
     </div>
-    <ul>
-      <li><a href="#accounts" data-view="accounts" class="on">
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="5.5" r="2.6"/><path d="M2.8 13.5c.6-2.6 2.7-4 5.2-4s4.6 1.4 5.2 4"/></svg>
-        账号池</a></li>
-      <li><a href="#credits" data-view="credits">
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><ellipse cx="8" cy="4.2" rx="5.5" ry="2.2"/><path d="M2.5 4.2v4c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2v-4M2.5 8.2v4c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2v-4"/></svg>
-        积分明细</a></li>
-      <li><a href="#stats" data-view="stats">
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 13.5h12"/><path d="M4.2 13.5V8.6M8 13.5V4.2M11.8 13.5V6.8"/></svg>
-        用量统计</a></li>
-      <li><a href="#taskscenter" data-view="taskscenter">
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M3 2.5h10v9H8l-3 3v-3H3z"/><path d="M6 6.5h4M6 9h2.5"/></svg>
-        任务中心</a></li>
-      <li><a href="#models" data-view="models">
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 1.8 14 5v6L8 14.2 2 11V5z"/><path d="M2 5l6 3.2L14 5M8 8.2v6"/></svg>
-        模型与档位</a></li>
-      <li><a href="#config" data-view="config">
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.6v1.9M8 12.5v1.9M1.6 8h1.9M12.5 8h1.9M3.5 3.5l1.3 1.3M11.2 11.2l1.3 1.3M12.5 3.5l-1.3 1.3M4.8 11.2l-1.3 1.3"/></svg>
-        配置</a></li>
-      <li><a href="#logs" data-view="logs">
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2.5 3.5h11M2.5 8h11M2.5 12.5h7"/></svg>
-        运行日志</a></li>
-    </ul>
-    <div class="sig">
-      <div class="row"><span class="pulse" id="navPulse"></span><span id="navState">连接中</span></div>
-      <div class="row" style="margin-top:5px"><span id="navVer">v-</span> · <span id="navRedis">-</span></div>
-      <div class="row credit">Patrick优化</div>
+    <div class="menu">
+      <div class="navpill" id="navPill" aria-hidden="true"></div>
+      <div class="grp">
+        <div class="gl">主菜单</div>
+        <a href="#accounts" data-view="accounts" class="on">
+          <svg viewBox="0 0 16 16"><circle cx="8" cy="5.5" r="2.6"/><path d="M2.8 13.5c.6-2.6 2.7-4 5.2-4s4.6 1.4 5.2 4"/></svg>
+          <span>账号池</span></a>
+        <a href="#credits" data-view="credits">
+          <svg viewBox="0 0 16 16"><ellipse cx="8" cy="4.2" rx="5.5" ry="2.2"/><path d="M2.5 4.2v4c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2v-4M2.5 8.2v4c0 1.2 2.5 2.2 5.5 2.2s5.5-1 5.5-2.2v-4"/></svg>
+          <span>积分明细</span></a>
+        <a href="#stats" data-view="stats">
+          <svg viewBox="0 0 16 16"><path d="M2 13.5h12"/><path d="M4.2 13.5V8.6M8 13.5V4.2M11.8 13.5V6.8"/></svg>
+          <span>用量统计</span></a>
+        <a href="#taskscenter" data-view="taskscenter">
+          <svg viewBox="0 0 16 16"><path d="M3 2.5h10v9H8l-3 3v-3H3z"/><path d="M6 6.5h4M6 9h2.5"/></svg>
+          <span>任务中心</span></a>
+      </div>
+      <div class="grp">
+        <div class="gl">管理</div>
+        <a href="#models" data-view="models">
+          <svg viewBox="0 0 16 16"><path d="M8 1.8 14 5v6L8 14.2 2 11V5z"/><path d="M2 5l6 3.2L14 5M8 8.2v6"/></svg>
+          <span>模型与档位</span></a>
+        <a href="#config" data-view="config">
+          <svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.6v1.9M8 12.5v1.9M1.6 8h1.9M12.5 8h1.9M3.5 3.5l1.3 1.3M11.2 11.2l1.3 1.3M12.5 3.5l-1.3 1.3M4.8 11.2l-1.3 1.3"/></svg>
+          <span>配置</span></a>
+      </div>
+      <div class="grp">
+        <div class="gl">设置与其他</div>
+        <a href="#logs" data-view="logs">
+          <svg viewBox="0 0 16 16"><path d="M2.5 3.5h11M2.5 8h11M2.5 12.5h7"/></svg>
+          <span>运行日志</span></a>
+      </div>
+    </div>
+    <div class="foot">
+      <div class="gatecard">
+        <span class="pulse" id="navPulse"></span>
+        <div class="txt"><b id="navState">连接中</b><small><span id="navVer">v-</span> · <span id="navRedis">-</span></small></div>
+      </div>
+      <div class="credit">Patrick优化</div>
     </div>
   </nav>
 
-  <div class="main">
-    <div class="topbar">
-      <h2 id="ttl">账号池</h2>
-      <span class="sep">/</span>
-      <span class="meta" id="subMeta">-</span>
+  <main class="well">
+    <header class="topbar">
+      <div>
+        <h1 id="ttl">账号池</h1>
+        <div class="meta" id="subMeta">-</div>
+      </div>
       <div class="grow"></div>
-      <button class="icon ghost" id="btnTheme" title="切换明暗（跟随系统 → 浅色 → 深色）" aria-label="切换主题">
-        <svg id="icoTheme" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8z"/></svg>
-      </button>
+      <!-- 主题：日 / 夜两个圆钮，当前外观实心主色（取自参考图顶栏） -->
+      <div class="seg" id="btnTheme" role="group" aria-label="主题">
+        <button type="button" data-t="light" class="on" aria-label="浅色主题" aria-pressed="true" title="浅色主题">
+          <svg class="ic" viewBox="0 0 16 16"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M12.5 3.5l-1.1 1.1M4.6 11.4l-1.1 1.1"/></svg>
+        </button>
+        <button type="button" data-t="dark" aria-label="深色主题" aria-pressed="false" title="深色主题">
+          <svg class="ic" viewBox="0 0 16 16"><path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8z"/></svg>
+        </button>
+      </div>
       <button id="btnRefresh">刷新</button>
-      <button class="primary" id="btnAdd">添加账号</button>
-    </div>
+      <button class="pill primary" id="btnAdd"><span>添加账号</span><span class="icw"><svg class="ic" viewBox="0 0 16 16"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg></span></button>
+    </header>
 
+    <div class="stage">
     <!-- 账号池 -->
-    <section class="view" id="view-accounts">
-      <div class="stats">
-        <div class="stat"><div class="v" id="sTotal">-</div><div class="k">账号总数</div></div>
-        <div class="stat good"><div class="v" id="sHealthy">-</div><div class="k">可用</div></div>
-        <div class="stat warn"><div class="v" id="sCooling">-</div><div class="k">冷却中</div></div>
-        <div class="stat bad"><div class="v" id="sDisabled">-</div><div class="k">已禁用</div></div>
-        <div class="stat"><div class="v" id="sCredits">-</div><div class="k">积分剩余 / 总额</div></div>
-        <div class="stat"><div class="v" id="sSticky">-</div><div class="k">粘性会话</div></div>
+    <section class="view" id="view-accounts" aria-label="账号池">
+      <div class="row">
+        <div class="kpi">
+          <div class="kpi-top"><span class="kpi-label">账号总数</span>
+            <span class="ico tone-teal"><svg class="ic" viewBox="0 0 16 16"><circle cx="6" cy="5.4" r="2.5"/><path d="M1.9 13.3c.5-2.5 2.1-3.9 4.1-3.9s3.6 1.4 4.1 3.9"/><circle cx="11.6" cy="6.1" r="1.9"/><path d="M11.4 9.5c1.5.2 2.6 1.4 2.9 3.2"/></svg></span></div>
+          <div class="kpi-val"><b id="sTotal">-</b><span class="unit">个</span></div>
+          <div class="kpi-sub" id="sTotalSub"></div>
+        </div>
+        <div class="kpi ok">
+          <div class="kpi-top"><span class="kpi-label">可用</span>
+            <span class="ico tone-ok"><svg class="ic" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.8"/><path d="m5.5 8.1 1.7 1.7 3.3-3.6"/></svg></span></div>
+          <div class="kpi-val"><b id="sHealthy">-</b><span class="unit">个</span></div>
+          <div class="kpi-sub" id="sHealthySub"></div>
+        </div>
+        <div class="kpi warn">
+          <div class="kpi-top"><span class="kpi-label">冷却中</span>
+            <span class="ico tone-warn"><svg class="ic" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.8"/><path d="M8 4.6V8l2.3 1.5"/></svg></span></div>
+          <div class="kpi-val"><b id="sCooling">-</b><span class="unit">个</span></div>
+          <div class="kpi-sub" id="sCoolingSub"></div>
+        </div>
+        <div class="kpi bad">
+          <div class="kpi-top"><span class="kpi-label">已禁用</span>
+            <span class="ico tone-bad"><svg class="ic" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.8"/><path d="m3.9 3.9 8.2 8.2"/></svg></span></div>
+          <div class="kpi-val"><b id="sDisabled">-</b><span class="unit">个</span></div>
+          <div class="kpi-sub" id="sDisabledSub" title="解冻后立即参与选号">解冻后立即参与选号</div>
+        </div>
+        <!-- 深色强调卡：积分池余量 + 环形进度，角上的圆钮进「积分明细」 -->
+        <div class="hero">
+          <div class="hero-top">
+            <span class="hero-ico"><svg class="ic" viewBox="0 0 16 16"><ellipse cx="8" cy="4.9" rx="5.4" ry="2.3"/><path d="M2.6 4.9v6.2c0 1.3 2.4 2.3 5.4 2.3s5.4-1 5.4-2.3V4.9M2.6 8c0 1.3 2.4 2.3 5.4 2.3s5.4-1 5.4-2.3"/></svg></span>
+            <span class="hero-label">积分剩余</span>
+            <button type="button" class="hero-go" id="poolGo" aria-label="查看积分明细" title="查看积分明细"><svg class="ic" viewBox="0 0 16 16"><path d="M4.6 11.4 11.4 4.6M5.8 4.6h5.6v5.6"/></svg></button>
+          </div>
+          <div class="hero-body">
+            <div>
+              <div class="hero-val"><b id="sCreditsRem">-</b><span class="of" id="sCreditsTot"></span></div>
+              <div class="hero-foot"><span><svg class="ic" viewBox="0 0 16 16"><path d="M6.6 9.4 9.4 6.6M5 7.2 3.6 8.6a2.5 2.5 0 0 0 3.5 3.5l1.4-1.4M11 8.8l1.4-1.4a2.5 2.5 0 0 0-3.5-3.5L7.5 5.3"/></svg><b id="sSticky">-</b> 粘性会话</span></div>
+            </div>
+            <div class="ring" aria-hidden="true">
+              <svg viewBox="0 0 80 80"><circle class="tr" cx="40" cy="40" r="30"/><circle class="ar" id="poolArc" cx="40" cy="40" r="30"/></svg>
+              <div class="c"><b id="poolPct">—</b><small>剩余</small></div>
+            </div>
+          </div>
+        </div>
       </div>
 
-      <div class="box">
+      <div class="card">
         <header>
-          <h3>账号池</h3>
-          <span class="grow"></span>
+          <h2>账号池</h2>
           <span class="note" id="accNote"></span>
-          <button class="xs" id="btnCheckinAll">全部签到</button>
-          <button class="xs" id="btnTravelAll">旅行巡检</button>
-          <button class="xs" id="btnActivityAll">活跃上报</button>
-          <button class="xs" id="btnKeepaliveAll">全部保活</button>
+          <span class="grow"></span>
+          <span class="acts">
+            <button class="xs" id="btnCheckinAll">全部签到</button>
+            <button class="xs" id="btnTravelAll">旅行巡检</button>
+            <button class="xs" id="btnActivityAll">活跃上报</button>
+            <button class="xs" id="btnKeepaliveAll">全部保活</button>
+          </span>
         </header>
         <div class="tbl-wrap">
         <table class="acc">
+          <!-- 列宽：首列（账号）只占固定比例，不随表格变宽而膨胀；用量列不指定宽度，吸收余量 -->
+          <colgroup><col class="c-first"><col style="width:12%"><col style="width:14%"><col style="width:9%"><col style="width:5%"><col><col style="width:11%"></colgroup>
           <thead><tr>
-            <th class="mark" aria-hidden="true"></th>
             <th>账号</th><th>状态</th><th>积分</th>
-            <th>成功 / 失败</th><th>在途</th><th>用量</th><th>最近成功</th><th class="c-acts"></th>
+            <th>成功 / 失败</th><th>在途</th><th>用量</th><th>最近成功</th><th class="c-acts">操作</th>
           </tr></thead>
           <tbody id="accBody"></tbody>
         </table>
@@ -682,29 +956,60 @@ legend { font-size: 11.5px; color: var(--ink-3); font-weight: 700; padding-botto
     </section>
 
     <!-- 积分明细：各账号横向对比；点行进入单账号弹层（概览 / 按来源 / 到期分布 / 逐包 / 全部字段） -->
-    <section class="view" id="view-credits" hidden>
-      <div class="stats">
-        <div class="stat"><div class="v" id="crRemain">-</div><div class="k">剩余 / 总额</div></div>
-        <div class="stat warn"><div class="v" id="crExpiring">-</div><div class="k" id="crExpiringK">快过期</div></div>
-        <div class="stat bad"><div class="v" id="crToday">-</div><div class="k">今日截止</div></div>
-        <div class="stat"><div class="v" id="crUsed">-</div><div class="k">已用</div></div>
-        <div class="stat"><div class="v" id="crPacks">-</div><div class="k">生效包 / 已耗尽</div></div>
-        <div class="stat"><div class="v" id="crLoaded">-</div><div class="k">已载入明细</div></div>
+    <section class="view" id="view-credits" hidden aria-label="积分明细">
+      <div class="row">
+        <div class="kpi">
+          <div class="kpi-top"><span class="kpi-label">剩余 / 总额</span>
+            <span class="ico tone-teal"><svg class="ic" viewBox="0 0 16 16"><ellipse cx="8" cy="4.9" rx="5.4" ry="2.3"/><path d="M2.6 4.9v6.2c0 1.3 2.4 2.3 5.4 2.3s5.4-1 5.4-2.3V4.9M2.6 8c0 1.3 2.4 2.3 5.4 2.3s5.4-1 5.4-2.3"/></svg></span></div>
+          <div class="kpi-val"><b id="crRemain">-</b><span class="unit" id="crRemainTot"></span></div>
+          <div class="kpi-sub">已载入明细 <b id="crLoaded">-</b></div>
+        </div>
+        <div class="kpi warn">
+          <div class="kpi-top"><span class="kpi-label" id="crExpiringK">快过期</span>
+            <span class="ico tone-warn"><svg class="ic" viewBox="0 0 16 16"><path d="M4.2 2h7.6M4.2 14h7.6M5.2 2v2.1a2.8 2.8 0 0 0 1.1 2.2L8 8l1.7-1.7a2.8 2.8 0 0 0 1.1-2.2V2M5.2 14v-2.1a2.8 2.8 0 0 1 1.1-2.2L8 8l1.7 1.7a2.8 2.8 0 0 1 1.1 2.2V14"/></svg></span></div>
+          <div class="kpi-val"><b id="crExpiring">-</b><span class="unit">分</span></div>
+          <div class="kpi-sub" title="到期即作废，先用这部分">到期即作废，先用这部分</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-top"><span class="kpi-label">已用</span>
+            <span class="ico tone-violet"><svg class="ic" viewBox="0 0 16 16"><path d="M3 13.5h10M8 2.5v8.2M4.9 7.6 8 10.7l3.1-3.1"/></svg></span></div>
+          <div class="kpi-val"><b id="crUsed">-</b><span class="unit">分</span></div>
+          <div class="kpi-sub" title="生效包与已耗尽包累计">生效包与已耗尽包累计</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-top"><span class="kpi-label">生效包 / 已耗尽</span>
+            <span class="ico tone-sky"><svg class="ic" viewBox="0 0 16 16"><path d="m8 2.4 5.8 3L8 8.4l-5.8-3zM2.6 8.2l5.4 2.8 5.4-2.8M2.6 11l5.4 2.8L13.4 11"/></svg></span></div>
+          <div class="kpi-val"><b id="crPacks">-</b><span class="unit">个</span></div>
+          <div class="kpi-sub" title="按上游积分包逐个统计">按上游积分包逐个统计</div>
+        </div>
+        <div class="card ringcard">
+          <header><h2>到期分布</h2><span class="grow"></span><span class="note">今天截止 <b class="t-bad" id="crToday">-</b> 分</span></header>
+          <div class="ringbody">
+            <div class="tickring">
+              <svg id="crRing" viewBox="0 0 112 112" aria-hidden="true"></svg>
+              <div class="c"><b id="crRingVal">-</b><small>剩余积分</small></div>
+            </div>
+            <ul class="legend" id="crLegend"></ul>
+          </div>
+        </div>
       </div>
 
-      <div class="box">
+      <div class="card">
         <header>
-          <h3>各账号积分明细</h3>
-          <span class="grow"></span>
+          <h2>各账号积分明细</h2>
           <span class="note" id="crNote"></span>
-          <button class="xs" id="btnCreditsReload">重新读取</button>
-          <button class="xs" id="btnCreditsLive">从上游刷新全部</button>
+          <span class="grow"></span>
+          <span class="acts">
+            <button class="xs" id="btnCreditsReload">重新读取</button>
+            <button class="xs primary" id="btnCreditsLive">从上游刷新全部</button>
+          </span>
         </header>
         <div class="tbl-wrap">
         <table class="acc cr">
+          <!-- 列宽：账号列同账号池；来源构成列吸收余量（明细载入前后列宽都保持稳定） -->
+          <colgroup><col class="c-first"><col style="width:13%"><col style="width:8%"><col style="width:12%"><col><col style="width:8%"><col style="width:11%"></colgroup>
           <thead><tr>
-            <th class="mark" aria-hidden="true"></th>
-            <th>账号</th><th>剩余 / 总额</th><th>已用</th><th>快过期</th><th>来源构成</th><th>积分包</th><th>最近刷新</th><th class="c-acts"></th>
+            <th>账号</th><th>剩余 / 总额</th><th>已用</th><th>快过期</th><th>来源构成</th><th>积分包</th><th>最近刷新</th><th class="c-acts">操作</th>
           </tr></thead>
           <tbody id="crBody"></tbody>
         </table>
@@ -713,74 +1018,102 @@ legend { font-size: 11.5px; color: var(--ink-3); font-weight: 700; padding-botto
     </section>
 
     <!-- 用量统计 -->
-    <section class="view" id="view-stats" hidden>
-      <!-- 累计头条。口径是"自统计启用起"，与下方时间序列同一个聚合器，故上下永远自洽；
-           池的历史总账（统计功能上线之前，只有总数没有按日明细）降级在脚注里作参照。 -->
-      <div class="hero">
-        <div class="top">
-          <div class="big"><b id="ltTotal">-</b><i>tok</i><span class="lb">自统计启用起</span></div>
-          <div class="side">
-            <div><div class="v" id="ltPrompt">-</div><div class="k">输入 TOKEN</div></div>
-            <div><div class="v" id="ltCompletion">-</div><div class="k">输出 TOKEN</div></div>
-            <div><div class="v" id="ltRequests">-</div><div class="k">请求次数</div></div>
-            <div><div class="v" id="ltAccounts">-</div><div class="k">活跃账号</div></div>
-          </div>
-        </div>
-        <div class="foot" id="ltFoot">自账号首次请求起累计，不随统计保留窗口缩减</div>
-      </div>
-
-      <div class="rngrow">
+    <section class="view" id="view-stats" hidden aria-label="用量统计">
+      <div class="toolbar">
         <span class="chips" id="rngChips">
-          <button class="xs chip" data-rng="today">今日</button>
-          <button class="xs chip" data-rng="7d">近 7 天</button>
-          <button class="xs chip on" data-rng="30d">近 30 天</button>
+          <button class="chip" data-rng="today">今日</button>
+          <button class="chip" data-rng="7d">近 7 天</button>
+          <button class="chip on" data-rng="30d">近 30 天</button>
         </span>
         <span class="note" id="rngNote"></span>
       </div>
 
-      <div class="stats">
-        <div class="stat"><div class="v" id="stTotal">-</div><div class="k">区间 TOKEN</div></div>
-        <div class="stat"><div class="v" id="stPrompt">-</div><div class="k">输入 TOKEN</div></div>
-        <div class="stat"><div class="v" id="stCompletion">-</div><div class="k">输出 TOKEN</div></div>
-        <div class="stat"><div class="v" id="stRequests">-</div><div class="k">请求次数</div></div>
-        <div class="stat" id="stFailCell"><div class="v" id="stFailed">-</div><div class="k" id="stFailK">失败</div></div>
-        <div class="stat good"><div class="v" id="stRate">-</div><div class="k">平均速率</div></div>
-      </div>
-
-      <div class="box">
-        <header>
-          <h3>消费节律</h3>
-          <span class="grow"></span>
-          <span class="readout" id="chartReadout">—</span>
-        </header>
-        <div class="chart">
-          <div class="plot" id="chartPlot"></div>
-          <div class="strip" id="chartStrip"></div>
-          <div class="scale" id="chartScale"></div>
-          <div class="legend">
-            <span class="lg-tok"><i></i>token 用量</span>
-            <span class="lg-req"><i></i>请求次数</span>
-            <span class="grow" style="flex:1"></span>
-            <span id="chartUnit">按自然日（CST）</span>
-          </div>
+      <div class="row k">
+        <div class="kpi">
+          <div class="kpi-top"><span class="kpi-label">区间 TOKEN</span>
+            <span class="ico tone-teal"><svg class="ic" viewBox="0 0 16 16"><path d="M2 13.5h12M4.2 13.5V8.6M8 13.5V4.2M11.8 13.5V6.8"/></svg></span></div>
+          <div class="kpi-val"><b id="stTotal">-</b></div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-top"><span class="kpi-label">输入 TOKEN</span>
+            <span class="ico tone-sky"><svg class="ic" viewBox="0 0 16 16"><path d="M3 13.5h10M8 2.5v8.2M4.9 7.6 8 10.7l3.1-3.1"/></svg></span></div>
+          <div class="kpi-val"><b id="stPrompt">-</b></div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-top"><span class="kpi-label">输出 TOKEN</span>
+            <span class="ico tone-violet"><svg class="ic" viewBox="0 0 16 16"><path d="M3 13.5h10M8 10.7V2.5M4.9 5.4 8 2.3l3.1 3.1"/></svg></span></div>
+          <div class="kpi-val"><b id="stCompletion">-</b></div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-top"><span class="kpi-label">请求次数</span>
+            <span class="ico tone-peach"><svg class="ic" viewBox="0 0 16 16"><path d="m13.4 2.6-5 10.8-1.5-4.4-4.4-1.5zM13.4 2.6 6.9 9"/></svg></span></div>
+          <div class="kpi-val"><b id="stRequests">-</b><span class="unit">次</span></div>
+        </div>
+        <div class="kpi" id="stFailCell">
+          <div class="kpi-top"><span class="kpi-label" id="stFailK">失败</span>
+            <span class="ico tone-bad"><svg class="ic" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.8"/><path d="m5.9 5.9 4.2 4.2M10.1 5.9l-4.2 4.2"/></svg></span></div>
+          <div class="kpi-val"><b id="stFailed">-</b><span class="unit">次</span></div>
+        </div>
+        <div class="kpi ok">
+          <div class="kpi-top"><span class="kpi-label">平均速率</span>
+            <span class="ico tone-ok"><svg class="ic" viewBox="0 0 16 16"><path d="M2.8 11.6a5.6 5.6 0 1 1 10.4 0"/><path d="M8 9.6 10.6 6.2"/></svg></span></div>
+          <div class="kpi-val"><b id="stRate">-</b></div>
         </div>
       </div>
 
-      <div class="duo">
-        <div class="box">
-          <header><h3>模型分布</h3><span class="grow"></span><span class="note" id="mdStatNote"></span></header>
+      <!-- 累计头条。口径是「自统计启用起」，与下方时间序列同一个聚合器，故上下永远自洽；
+           池的历史总账（统计功能上线之前，只有总数没有按日明细）降级在脚注里作参照。 -->
+      <div class="row c">
+        <div class="card">
+          <header><h2>消费节律</h2><span class="grow"></span><span class="readout" id="chartReadout">—</span></header>
+          <div class="chart">
+            <div class="plotwrap">
+              <div class="grid" id="chartGrid"></div>
+              <div class="plot" id="chartPlot"></div>
+            </div>
+            <div class="scale" id="chartScale"></div>
+            <div class="legendrow">
+              <span><i></i>token 用量</span>
+              <span class="lg-req"><i></i>请求次数</span>
+              <span class="grow"></span>
+              <span id="chartUnit"></span>
+            </div>
+          </div>
+        </div>
+        <div class="hero">
+          <div class="hero-top">
+            <span class="hero-ico"><svg class="ic" viewBox="0 0 16 16"><path d="m2.6 11.4 3.9-4.5 2.3 2.2 4.6-5.2M10.4 3.9h3v3"/></svg></span>
+          </div>
+          <div class="hero-label gap">自统计启用起累计</div>
+          <div class="hero-val big"><b id="ltTotal">-</b></div>
+          <div class="hero-grid">
+            <div><b id="ltPrompt">-</b><span>输入 TOKEN</span></div>
+            <div><b id="ltCompletion">-</b><span>输出 TOKEN</span></div>
+            <div><b id="ltRequests">-</b><span>请求次数</span></div>
+            <div><b id="ltAccounts">-</b><span>活跃账号</span></div>
+          </div>
+          <p class="hero-note" id="ltFoot">自账号首次请求起累计，不随统计保留窗口缩减</p>
+        </div>
+      </div>
+
+      <div class="row t">
+        <div class="card">
+          <header><h2>模型分布</h2><span class="grow"></span><span class="note" id="mdStatNote"></span></header>
           <div class="tbl-wrap">
             <table class="acc md">
-              <thead><tr><th class="mark" aria-hidden="true"></th><th>模型</th><th>TOKEN</th><th>占比</th><th>请求</th><th>输入 / 输出</th></tr></thead>
+              <!-- 两张排行表用同一组列宽，并排时 TOKEN / 占比 / 请求 列上下对齐；末列定宽（以较宽的「输入 / 输出」为准），占比列吸收余量 -->
+              <colgroup><col style="width:34%"><col style="width:17%"><col><col style="width:11%"><col style="width:160px"></colgroup>
+              <thead><tr><th>模型</th><th>TOKEN</th><th>占比</th><th>请求</th><th>输入 / 输出</th></tr></thead>
               <tbody id="mdStatBody"></tbody>
             </table>
           </div>
         </div>
-        <div class="box">
-          <header><h3>账号用量</h3><span class="grow"></span><span class="note" id="acStatNote"></span></header>
+        <div class="card">
+          <header><h2>账号用量</h2><span class="grow"></span><span class="note" id="acStatNote"></span></header>
           <div class="tbl-wrap">
             <table class="acc md">
-              <thead><tr><th class="mark" aria-hidden="true"></th><th>账号</th><th>TOKEN</th><th>占比</th><th>请求</th><th>失败</th></tr></thead>
+              <colgroup><col style="width:34%"><col style="width:17%"><col><col style="width:11%"><col style="width:160px"></colgroup>
+              <thead><tr><th>账号</th><th>TOKEN</th><th>占比</th><th>请求</th><th>失败</th></tr></thead>
               <tbody id="acStatBody"></tbody>
             </table>
           </div>
@@ -789,59 +1122,59 @@ legend { font-size: 11.5px; color: var(--ink-3); font-weight: 700; padding-botto
     </section>
 
     <!-- 任务中心 -->
-    <section class="view" id="view-taskscenter" hidden>
-      <div class="box">
+    <section class="view" id="view-taskscenter" hidden aria-label="任务中心">
+      <div class="card">
         <header>
-          <h3>成长任务队列 <span class="hint" id="qcSummary"></span></h3>
+          <h2>成长任务队列 <span class="hint" id="qcSummary"></span></h2>
           <span class="grow"></span>
           <label class="sel-note">并发
             <select id="qcConc"><option value="1" selected>1</option><option value="2">2</option><option value="3">3</option></select>
           </label>
           <button class="xs" id="btnScanAll">扫描待办</button>
-          <button class="xs primary" id="btnRunQueue">执行全部待办</button>
+          <button class="primary" id="btnRunQueue">执行全部待办</button>
         </header>
-        <!-- 分组统计：扫描后按四类展示数量，一眼看清「多少能跑、多少要人做」 -->
-        <div class="qcstats" id="qcStats" hidden></div>
+        <!-- 四类计数：扫描后按「可自动 / 待领奖 / 需人工 / 已过期」展示数量与占比 -->
+        <div class="split" id="qcStats" hidden></div>
         <div class="qprog" id="qProg" hidden>
           <div class="qbar"><i id="qBarFill"></i></div>
           <span class="note" id="qProgText"></span>
         </div>
-        <div class="tc-empty" id="tcEmpty">
-          <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <rect x="8" y="6" width="24" height="36" rx="3"/>
-            <path d="M14 16h12M14 24h12M14 32h7" opacity=".45"/>
-            <circle cx="35" cy="33" r="8"/><path d="m40 38 5 5"/>
-          </svg>
-          <div class="t">还没有扫描过</div>
-          <div class="d">扫描全部账号的成长任务，按「可自动完成 / 待领奖 / 需人工 / 已过期」分组展示。能跑的排进队列，其余的给出具体做法。</div>
+        <div class="qscroll">
+          <div class="tc-empty" id="tcEmpty">
+            <div class="ill"><svg class="ic" viewBox="0 0 48 48"><rect x="8" y="6" width="24" height="36" rx="4"/><path d="M14 16h12M14 24h12M14 32h7" opacity=".5"/><circle cx="35" cy="33" r="8"/><path d="m40 38 5 5"/></svg></div>
+            <div class="t">还没有扫描过</div>
+            <div class="d">扫描全部账号的成长任务，按「可自动完成 / 待领奖 / 需人工 / 已过期」分组展示。能跑的排进队列，其余的给出具体做法。</div>
+            <button type="button" class="primary" id="btnScanEmpty">扫描待办</button>
+          </div>
+          <div id="qcList"></div>
         </div>
-        <div id="qcList"></div>
       </div>
 
       <!-- 等级任务：「养虾」系列，与成长任务是两套独立清单，只读展示 -->
-      <div class="box">
+      <div class="card">
         <header>
-          <h3>等级任务 <span class="hint">仅展示 · 需在官方客户端完成</span></h3>
+          <h2>等级任务 <span class="hint">仅展示 · 需在官方客户端完成</span></h2>
           <span class="grow"></span>
           <span class="note" id="lvNote">扫描后显示</span>
         </header>
-        <div class="state" id="lvState"><span class="dots">尚未扫描</span></div>
-        <div id="lvList"></div>
+        <div class="padstate"><div class="state" id="lvState"><span class="dots">尚未扫描</span></div></div>
+        <div class="qscroll" id="lvList"></div>
       </div>
     </section>
 
     <!-- 模型与档位 -->
-    <section class="view" id="view-models" hidden>
-      <div class="box">
+    <section class="view" id="view-models" hidden aria-label="模型与档位">
+      <div class="card">
         <header>
-          <h3>模型能力</h3>
+          <h2>模型能力</h2>
           <span class="grow"></span>
           <span class="note" id="mdNote">实时查询上游</span>
           <button class="xs" id="btnModels">重新获取</button>
         </header>
         <div class="tbl-wrap">
         <table class="acc md">
-          <thead><tr><th class="mark" aria-hidden="true"></th><th>模型</th><th>积分倍率</th><th>默认档</th><th>支持的思考档位</th><th>上下文长度</th><th>最大输出</th></tr></thead>
+          <colgroup><col style="width:18%"><col style="width:11%"><col style="width:11%"><col><col style="width:13%"><col style="width:12%"></colgroup>
+          <thead><tr><th>模型</th><th>积分倍率</th><th>默认档</th><th>支持的思考档位</th><th>上下文长度</th><th>最大输出</th></tr></thead>
           <tbody id="mdBody"></tbody>
         </table>
         </div>
@@ -849,25 +1182,38 @@ legend { font-size: 11.5px; color: var(--ink-3); font-weight: 700; padding-botto
     </section>
 
     <!-- 配置 -->
-    <section class="view" id="view-config" hidden>
+    <section class="view" id="view-config" hidden aria-label="配置">
       <form id="cfgForm">
-        <div class="box">
-          <header><h3>服务</h3><span class="grow"></span><span class="note" id="cfgPath"></span></header>
+        <div class="cgrid">
+        <div class="card c4">
+          <!-- 配置文件路径放在标题右侧：原先独占一行，会把这张卡撑得比同排的「定时任务」高 -->
+          <header><h2>服务</h2><span class="grow"></span><span class="note" id="cfgPathNote">配置文件 <span id="cfgPath"></span></span></header>
           <div class="pad">
-            <div class="grid2">
-              <label class="fld"><span class="lb">监听地址</span>
-                <input name="listen" placeholder=":7863">
-                <span class="hint">改动需重启进程</span></label>
-              <label class="fld"><span class="lb">API 密钥</span>
-                <div class="inline"><input name="api_key" id="cfgKey" type="password" placeholder="留空 = 不鉴权">
+            <label class="fld"><span class="lb">监听地址</span>
+              <input name="listen" placeholder=":7863">
+              <span class="hint">改动需重启进程</span></label>
+            <label class="fld"><span class="lb">API 密钥</span>
+              <div class="inline"><input name="api_key" id="cfgKey" type="password" placeholder="留空 = 不鉴权" autocomplete="new-password">
                 <button type="button" class="xs" id="btnEye">显示</button></div>
-                <span class="hint">立即生效（含面板自身）</span></label>
+              <span class="hint">立即生效（含面板自身）</span></label>
+            <!-- API 地址：只读的取用块。地址随「面板从哪儿打开」和监听配置变化，由 app.js 填入 -->
+            <div class="apiaddr">
+              <span class="lb">API 地址</span>
+              <div class="aa" id="aaLocal">
+                <span class="aa-tag">本机</span><code id="aaLocalUrl">-</code>
+                <button type="button" class="xs aa-copy" data-aa="aaLocalUrl" aria-label="复制本机 API 地址">复制</button>
+              </div>
+              <div class="aa" id="aaLan" hidden>
+                <span class="aa-tag">局域网</span><code id="aaLanUrl"></code>
+                <button type="button" class="xs aa-copy" data-aa="aaLanUrl" aria-label="复制局域网 API 地址">复制</button>
+              </div>
+              <span class="hint">OpenAI 兼容接口；客户端的 Base URL 填这里，密钥填上面的 API 密钥</span>
             </div>
           </div>
         </div>
 
-        <div class="box">
-          <header><h3>定时任务</h3></header>
+        <div class="card c8">
+          <header><h2>定时任务</h2><span class="grow"></span><span class="note">到点自动执行，结果见运行日志</span></header>
           <div class="pad">
             <div class="grid2">
               <div>
@@ -882,9 +1228,6 @@ legend { font-size: 11.5px; color: var(--ink-3); font-weight: 700; padding-botto
                 <label class="fld"><span class="lb">保活时点（小时，逗号分隔）</span>
                   <input name="keepalive_hours" placeholder="22"></label>
               </div>
-            </div>
-            <div class="hr"></div>
-            <div class="grid2">
               <div>
                 <div class="switch"><span class="lb">猫猫旅行</span>
                   <input type="checkbox" name="travel_enabled"></div>
@@ -910,8 +1253,8 @@ legend { font-size: 11.5px; color: var(--ink-3); font-weight: 700; padding-botto
           </div>
         </div>
 
-        <div class="box">
-          <header><h3>账号池与流量治理</h3></header>
+        <div class="card c6">
+          <header><h2>账号池与流量治理</h2></header>
           <div class="pad">
             <div class="grid3">
               <label class="fld"><span class="lb">单账号最大在途</span>
@@ -939,11 +1282,23 @@ legend { font-size: 11.5px; color: var(--ink-3); font-weight: 700; padding-botto
                 <input name="ttl" placeholder="30m">
                 <span class="hint">改动需重启进程</span></label>
             </div>
+            <!-- 会话粘性路由、用量统计与上面的「会话粘性 TTL」是一组；放在这张卡里也和右边的「上游与高级」高度相当 -->
+            <div class="hr"></div>
+            <div class="grid3 swrow">
+              <div class="switch"><span class="lb">会话粘性路由</span>
+                <input type="checkbox" name="session_sticky_enabled"></div>
+              <div class="switch"><span class="lb">按天用量统计</span>
+                <input type="checkbox" name="stats_enabled"></div>
+              <label class="fld"><span class="lb">统计保留天数</span>
+                <input name="stats_keep_days" type="number" min="1" placeholder="30">
+                <span class="hint">改动需重启进程</span></label>
+            </div>
+            <div class="fldnote">统计按自然日聚合并落盘，供「用量统计」页出趋势与排行；落盘路径默认与状态文件同目录（手工编辑配置文件可改）。</div>
           </div>
         </div>
 
-        <div class="box">
-          <header><h3>上游与高级</h3></header>
+        <div class="card c6">
+          <header><h2>上游与高级</h2></header>
           <div class="pad">
             <div class="grid3">
               <label class="fld"><span class="lb">短请求超时</span>
@@ -978,20 +1333,12 @@ legend { font-size: 11.5px; color: var(--ink-3); font-weight: 700; padding-botto
                 <span class="hint">需重启</span></label>
             </div>
             <div class="hr"></div>
-            <div class="switch"><span class="lb">出站请求指纹脱敏</span>
-              <input type="checkbox" name="sanitize_blacklist_fingerprints"></div>
-            <div class="switch"><span class="lb">会话粘性路由</span>
-              <input type="checkbox" name="session_sticky_enabled"></div>
-            <div class="hr"></div>
             <div class="grid2">
-              <div class="switch"><span class="lb">按天用量统计</span>
-                <input type="checkbox" name="stats_enabled"></div>
-              <label class="fld"><span class="lb">统计保留天数</span>
-                <input name="stats_keep_days" type="number" min="1" placeholder="30">
-                <span class="hint">改动需重启进程</span></label>
+              <div class="switch"><span class="lb">出站请求指纹脱敏</span>
+                <input type="checkbox" name="sanitize_blacklist_fingerprints"></div>
             </div>
-            <div class="hint" style="margin-top:10px">统计按自然日聚合并落盘，供「用量统计」页出趋势与排行；落盘路径默认与状态文件同目录（手工编辑配置文件可改）。</div>
           </div>
+        </div>
         </div>
 
         <div class="savebar">
@@ -1004,16 +1351,16 @@ legend { font-size: 11.5px; color: var(--ink-3); font-weight: 700; padding-botto
     </section>
 
     <!-- 日志 -->
-    <section class="view" id="view-logs" hidden>
-      <div class="box">
+    <section class="view" id="view-logs" hidden aria-label="运行日志">
+      <div class="card">
         <header>
-          <h3>运行日志</h3>
+          <h2>运行日志</h2>
           <span class="grow"></span>
           <span class="chips" id="logChips">
-            <button class="xs chip on" data-ch="all">全部</button>
-            <button class="xs chip" data-ch="task">任务</button>
-            <button class="xs chip" data-ch="chat">对话</button>
-            <button class="xs chip" data-ch="sys">系统</button>
+            <button class="chip on" data-ch="all">全部</button>
+            <button class="chip" data-ch="task">任务</button>
+            <button class="chip" data-ch="chat">对话</button>
+            <button class="chip" data-ch="sys">系统</button>
           </span>
           <span class="note" id="logNote">最近 500 行</span>
           <button class="xs" id="btnLogPin">自动滚动：开</button>
@@ -1021,21 +1368,23 @@ legend { font-size: 11.5px; color: var(--ink-3); font-weight: 700; padding-botto
         <pre id="logBox"></pre>
       </div>
     </section>
-  </div>
+    </div>
+  </main>
 </div>
 
 <!-- 积分任务 -->
-<div class="veil" id="taskVeil">
-  <div class="dlg" style="width:940px">
+<div class="veil" id="taskVeil" role="dialog" aria-modal="true" aria-labelledby="taskTitle">
+  <div class="dlg" style="width:960px">
     <header>
-      <h3>积分任务 <span class="hint" id="taskWho"></span></h3>
+      <h3 id="taskTitle">积分任务 <span class="hint" id="taskWho"></span></h3>
       <div class="hint">查询上游任务进度；「接受」为报名（幂等），「领取」在进度达标后可用。所有操作走网关，无需外部脚本。</div>
     </header>
     <div class="body">
       <div class="state" id="taskState"><span class="dots">加载中</span></div>
-      <div class="tbl-wrap">
+      <div class="tbl-wrap" style="flex:none">
         <table class="acc md" id="taskTable" hidden>
-          <thead><tr><th class="mark" aria-hidden="true"></th><th>任务</th><th>进度</th><th>奖励</th><th>状态</th><th class="c-acts"></th></tr></thead>
+          <colgroup><col style="width:42%"><col style="width:16%"><col style="width:18%"><col></colgroup>
+          <thead><tr><th>任务</th><th>进度</th><th>奖励</th><th>状态</th><th class="c-acts">操作</th></tr></thead>
           <tbody id="taskBody"></tbody>
         </table>
       </div>
@@ -1051,11 +1400,11 @@ legend { font-size: 11.5px; color: var(--ink-3); font-weight: 700; padding-botto
 </div>
 
 <!-- 积分明细（单账号） -->
-<div class="veil" id="creditVeil">
+<div class="veil" id="creditVeil" role="dialog" aria-modal="true" aria-labelledby="crTitle">
   <div class="dlg crdlg">
     <header>
-      <h3>积分明细 <span class="hint" id="crWho"></span></h3>
-      <div class="hint" id="crMeta"></div>
+      <h3 id="crTitle">积分明细 <span class="hint" id="crWho"></span></h3>
+      <div class="hint" id="crMeta"><span class="uid" id="crMetaUid"></span><span id="crMetaTxt"></span></div>
     </header>
     <div class="body" id="crDlgBody"></div>
     <footer>
@@ -1067,20 +1416,20 @@ legend { font-size: 11.5px; color: var(--ink-3); font-weight: 700; padding-botto
 </div>
 
 <!-- 添加账号 -->
-<div class="veil" id="addVeil">
+<div class="veil" id="addVeil" role="dialog" aria-modal="true" aria-labelledby="addTitle">
   <div class="dlg">
     <header>
-      <h3>添加账号</h3>
+      <h3 id="addTitle">添加账号</h3>
       <div class="hint">浏览器完成腾讯账号登录，网关自动接续签到并载入账号池，无需重启。</div>
     </header>
     <div class="body">
       <div id="addPick">
         <div class="realm-row">
-          <span class="hint" style="font-size:12px">版本：</span>
+          <span class="dim">版本：</span>
           <label class="realm-opt"><input type="radio" name="addRealm" value="cn" checked> 国内版（CN）</label>
           <label class="realm-opt"><input type="radio" name="addRealm" value="global"> 国际版（Global）</label>
         </div>
-        <div class="hint" style="font-size:12px;margin-top:2px">国际版登录后，网关自动完成注册地区、激活与试用额度领取，全程无需手动操作。</div>
+        <div class="dim" style="font-size:13px;margin-top:2px">国际版登录后，网关自动完成注册地区、激活与试用额度领取，全程无需手动操作。</div>
       </div>
       <div id="addLoad" class="state" hidden><span class="dots">正在获取授权链接</span></div>
       <div id="addReady" hidden>
@@ -1102,14 +1451,14 @@ legend { font-size: 11.5px; color: var(--ink-3); font-weight: 700; padding-botto
 </div>
 
 <!-- 密钥 -->
-<div class="veil" id="keyVeil" data-lock="1">
-  <div class="dlg" style="width:420px">
+<div class="veil" id="keyVeil" data-lock="1" role="dialog" aria-modal="true" aria-labelledby="keyTitle">
+  <div class="dlg" style="width:440px">
     <header>
-      <h3>需要访问密钥</h3>
+      <h3 id="keyTitle">需要访问密钥</h3>
       <div class="hint">该网关已启用 api_key 鉴权，请输入 config.json 中的密钥。</div>
     </header>
     <div class="body">
-      <input type="password" id="keyInput" placeholder="api_key" autocomplete="current-password">
+      <input type="password" id="keyInput" placeholder="api_key" autocomplete="current-password" aria-label="api_key">
       <div class="state err" id="keyErr" hidden style="margin-top:10px">密钥不正确，请重试。</div>
     </div>
     <footer>
@@ -1119,7 +1468,7 @@ legend { font-size: 11.5px; color: var(--ink-3); font-weight: 700; padding-botto
   </div>
 </div>
 
-<div id="toasts"></div>
+<div id="toasts" aria-live="polite"></div>
 
 <script src="app.js"></script>
 </body>
