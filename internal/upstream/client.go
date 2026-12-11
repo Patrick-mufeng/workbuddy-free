@@ -389,7 +389,40 @@ type Client struct {
 	// false 时即便用户 auth 写了 realm=global 也**不**路由到 global base——
 	// chatBase/billingBase 返回 CN base，路径也走 CN（双保险，与 auth.Realm() 的开关闸呼应）。
 	GlobalEnabled bool
+
+	// refreshMu/refreshInflight 按 uid 单飞的刷新表：同一账号同一时刻只允许一个刷新
+	// 请求在飞，其他调用方等待并共享结果。上游 refresh token 是旋转 + 复用检测的，
+	// 同一个 token 被并发使用会被判定为重放并吊销整个令牌族（实测 12153
+	// invalid_grant: refresh token revoked）。chat 并发（max_in_flight）、余额刷新
+	// （5 分钟）、保活、签到都可能同时刷新同一账号，必须在这里收口。
+	refreshMu       sync.Mutex
+	refreshInflight map[string]*refreshCall
+
+	// refreshLog 刷新审计日志（可选）：记录每次真实上游刷新的 uid/触发来源/结果/说明，
+	// 便于掉线后回查“是谁在什么时候刷新了哪个号”。nil = 不写审计。
+	refreshLog *log.Logger
 }
+
+// refreshResult 一次成功刷新得到的凭证快照（供单飞等待方复用）。
+type refreshResult struct {
+	accessToken  string
+	refreshToken string
+	expiresAt    int64
+	domain       string
+}
+
+// refreshCall 单飞进行中的一次刷新。rtAtStart/atAtStart 是发起时的凭证快照，
+// 等待方只在自身凭证未被他人改动时应用结果（避免覆盖期间的面板重登）。
+type refreshCall struct {
+	done      chan struct{}
+	rtAtStart string
+	atAtStart string
+	result    *refreshResult
+	err       error
+}
+
+// SetRefreshLog 注入刷新审计日志（nil 关闭）。main 在启动时接 data/refresh.log。
+func (c *Client) SetRefreshLog(l *log.Logger) { c.refreshLog = l }
 
 // New 生产默认值。配置连接池减少 TLS 握手。
 func New() *Client {
@@ -594,28 +627,131 @@ func (c *Client) doJSON(req *http.Request) (json.RawMessage, error) {
 	return env.Data, nil
 }
 
-// RefreshToken 刷新 access token；成功时更新 a 的字段（缺省值保留旧值），
-// 调用方负责 SaveAtomic。全程持 a 锁，防止并发 SaveAtomic 读半更新 token。
-// refreshIOTimeout 刷新端点网络 I/O 上限（两段式锁外执行，防上游 hang 长占锁）。
+// refreshIOTimeout 刷新端点网络 I/O 上限（锁外执行，防上游 hang 长占锁）。
 const refreshIOTimeout = 30 * time.Second
 
 // RefreshToken 刷新 access token；成功时更新 a 的字段（缺省值保留旧值），
 // 调用方负责 SaveAtomic。
 //
-// 并发安全模型（两段式，缩小持锁窗口）：
+// 并发安全模型（按 uid 单飞 + 两段式锁）：
+//   - 同一 uid 同一时刻只允许一个刷新请求在飞；其余调用方等待并共享结果。
+//     上游 refresh token 是「旋转 + 复用检测」：同一个 token 被并发使用会被判定为
+//     重放并吊销整个令牌族（实测 12153 invalid_grant: refresh token revoked）。
+//     因此并发去重是**正确性要求**，不是性能优化。
 //   - 锁内仅做「读 refreshToken 快照」与「校验未变后写回新 token」两小段内存操作；
-//   - 网络 I/O（doJSON）在**锁外**执行，带 30s ctx 超时——避免上游 hang 时长时间
-//     独占 a.mu，阻塞同账号的 SaveAtomic / 其他刷新（issue:持锁 120s I/O）。
-//   - 写回前重新校验快照一致性：若锁外期间另一 goroutine 已完成刷新（refreshToken
-//     已变），本次结果直接采用（新 token 已生效），不再重复写回。
+//     网络 I/O（doJSON）在锁外执行，带 30s ctx 超时——避免上游 hang 时独占 a.mu。
+//   - 等待方在自身凭证快照未被改动时应用 leader 的结果（面板重登可能替换 Auth）。
 func (c *Client) RefreshToken(a *auth.Auth) error {
+	_, err := c.RefreshTokenLeader(a, "")
+	return err
+}
+
+// RefreshTokenWithReason 同 RefreshToken，但把触发来源（keepalive/balance/checkin/chat）
+// 写进刷新审计日志，便于掉线后回查。
+func (c *Client) RefreshTokenWithReason(a *auth.Auth, reason string) error {
+	_, err := c.RefreshTokenLeader(a, reason)
+	return err
+}
+
+// RefreshTokenLeader 同 RefreshToken，但额外返回本次调用是否为「真实发起上游请求」
+// 的 leader。并发等待方拿到同一个结果（leader=false），调用方据此只让 leader 记录
+// 12153 计数/禁用，避免一个事件被 N 个等待方各记一次、瞬间凑满 3 次阈值。
+func (c *Client) RefreshTokenLeader(a *auth.Auth, reason string) (bool, error) {
+	return c.refreshTokenShared(a, reason)
+}
+
+func (c *Client) refreshTokenShared(a *auth.Auth, reason string) (bool, error) {
+	uid := strings.TrimSpace(a.UID)
+	if uid == "" {
+		res, err := c.refreshTokenOnce(a)
+		c.auditRefresh(a, reason, res, err)
+		return true, err
+	}
+
+	c.refreshMu.Lock()
+	if c.refreshInflight == nil {
+		c.refreshInflight = make(map[string]*refreshCall)
+	}
+	if call, ok := c.refreshInflight[uid]; ok {
+		c.refreshMu.Unlock()
+		<-call.done
+		if call.err == nil && call.result != nil {
+			applyRefreshResult(a, call.rtAtStart, call.atAtStart, call.result)
+		}
+		return false, call.err
+	}
+	call := &refreshCall{done: make(chan struct{})}
+	a.Lock()
+	call.rtAtStart = a.RefreshToken
+	call.atAtStart = a.AccessToken
+	a.Unlock()
+	c.refreshInflight[uid] = call
+	c.refreshMu.Unlock()
+
+	call.result, call.err = c.refreshTokenOnce(a)
+
+	c.refreshMu.Lock()
+	delete(c.refreshInflight, uid)
+	close(call.done)
+	c.refreshMu.Unlock()
+
+	c.auditRefresh(a, reason, call.result, call.err)
+	return true, call.err
+}
+
+// applyRefreshResult 把 leader 的刷新结果应用到等待方的 Auth；只在等待方凭证仍是
+// 发起时的快照时才写，避免覆盖发起后发生的面板重登/其他刷新。
+func applyRefreshResult(a *auth.Auth, rtAtStart, atAtStart string, res *refreshResult) {
+	if res == nil {
+		return
+	}
+	a.Lock()
+	defer a.Unlock()
+	if a.RefreshToken != rtAtStart || a.AccessToken != atAtStart {
+		return
+	}
+	a.AccessToken = res.accessToken
+	if res.refreshToken != "" {
+		a.RefreshToken = res.refreshToken
+	}
+	if res.domain != "" {
+		a.Domain = res.domain
+	}
+	if res.expiresAt > 0 {
+		a.ExpiresAt = res.expiresAt
+	}
+}
+
+// auditRefresh 写一行刷新审计。只有真实发起上游请求的 leader 会调用。
+func (c *Client) auditRefresh(a *auth.Auth, reason string, res *refreshResult, err error) {
+	if c.refreshLog == nil {
+		return
+	}
+	if reason == "" {
+		reason = "unknown"
+	}
+	if err != nil {
+		c.refreshLog.Printf("refresh uid=%s reason=%s result=err err=%q hint=%q",
+			a.UID, reason, err.Error(), Explain(err))
+		return
+	}
+	if res == nil {
+		c.refreshLog.Printf("refresh uid=%s reason=%s result=dedup（已有并发刷新完成，沿用当前 token）", a.UID, reason)
+		return
+	}
+	c.refreshLog.Printf("refresh uid=%s reason=%s result=ok expiresAt=%d", a.UID, reason, res.expiresAt)
+}
+
+// refreshTokenOnce 真正发起一次上游刷新。成功返回新凭证快照；若锁外期间已有其他
+// 刷新/重登改写凭证，则返回 (nil, nil)（沿用当前 token，不重复写回）。
+func (c *Client) refreshTokenOnce(a *auth.Auth) (*refreshResult, error) {
 	// 第 1 段（锁内）：读快照。
 	a.Lock()
 	rtSnapshot := a.RefreshToken
 	atBefore := a.AccessToken
 	a.Unlock()
 	if strings.TrimSpace(rtSnapshot) == "" {
-		return fmt.Errorf("no refreshToken")
+		return nil, fmt.Errorf("no refreshToken")
 	}
 
 	endpoint := c.chatBase(a) + "/v2/plugin/auth/token/refresh"
@@ -623,7 +759,7 @@ func (c *Client) RefreshToken(a *auth.Auth) error {
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, nil)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// RefreshHeaders 读取 a 的字段（domain/uid 等）注入请求头——需在锁内取快照值，
 	// 用一个显式逐字段拷贝的临时 auth 构造头（不拷贝 sync.Mutex，避免 vet copies-lock）。
@@ -644,7 +780,7 @@ func (c *Client) RefreshToken(a *auth.Auth) error {
 	// 网络 I/O（锁外，30s 上限）。
 	data, err := c.doJSON(req)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	var tok struct {
 		AccessToken  string `json:"accessToken"`
@@ -653,17 +789,15 @@ func (c *Client) RefreshToken(a *auth.Auth) error {
 		Domain       string `json:"domain"`
 	}
 	if err := json.Unmarshal(data, &tok); err != nil || tok.AccessToken == "" {
-		return fmt.Errorf("refresh_failed: no accessToken in response — re-login required")
+		return nil, fmt.Errorf("refresh_failed: no accessToken in response — re-login required")
 	}
 
 	// 第 2 段（锁内）：校验快照一致后写回。
 	a.Lock()
 	defer a.Unlock()
 	if a.AccessToken != atBefore && a.RefreshToken != rtSnapshot {
-		// 锁外期间另一 goroutine 已完成刷新：新 token 已生效，本次结果不必再写
-		// （两个并发刷新拿到的新 token 都有效，后写会覆盖先写，但二者等价可用；
-		// 提前返回避免无意义覆盖与 ExpiresAt 抖动）。
-		return nil
+		// 锁外期间另一 goroutine 已完成刷新/面板已重登：沿用当前 token，不重复写回。
+		return nil, nil
 	}
 	a.AccessToken = tok.AccessToken
 	if tok.RefreshToken != "" {
@@ -676,7 +810,12 @@ func (c *Client) RefreshToken(a *auth.Auth) error {
 	if tok.ExpiresIn > 0 {
 		a.ExpiresAt = time.Now().Add(time.Duration(tok.ExpiresIn) * time.Second).Unix()
 	}
-	return nil
+	return &refreshResult{
+		accessToken:  a.AccessToken,
+		refreshToken: a.RefreshToken,
+		expiresAt:    a.ExpiresAt,
+		domain:       a.Domain,
+	}, nil
 }
 
 // ChatStream 发 chat 请求并返回原始 SSE body 流（调用方负责 Close）。
@@ -719,7 +858,7 @@ func (c *Client) ChatStreamContext(ctx context.Context, a *auth.Auth, body []byt
 		resp, err := c.chatHTTP().Do(req)
 		if err != nil {
 			cancel()
-			log.Printf("chat_stream uid=%s: transport error: %v", a.UID, err)
+			log.Printf("chat_stream uid=%s: transport error: %v | 说明: %s", a.UID, err, Explain(err))
 			return nil, 0, nil, err
 		}
 		if resp.StatusCode >= 400 {
@@ -727,8 +866,9 @@ func (c *Client) ChatStreamContext(ctx context.Context, a *auth.Auth, body []byt
 			resp.Body.Close()
 			cancel()
 			kind := Classify(resp.StatusCode, string(raw))
-			log.Printf("chat_stream uid=%s: upstream %d %s body=%s",
-				a.UID, resp.StatusCode, kind, truncate(string(raw), 200))
+			log.Printf("chat_stream uid=%s: upstream %d %s body=%s | 说明: %s",
+				a.UID, resp.StatusCode, kind, truncate(string(raw), 200),
+				Explain(&Error{Kind: kind, Status: resp.StatusCode, Msg: string(raw)}))
 			// global 首次路径 404/405 → 换 fallback 路径重试；其余状态码直接返回。
 			if attempt < len(c.chatPaths(a))-1 && chatFallbackHTTPStatus(resp.StatusCode) {
 				continue
@@ -1132,6 +1272,93 @@ func IsAlreadyCheckin(err error) bool {
 func IsGatewayUnauthorized(err error) bool {
 	var ue *Error
 	return errors.As(err, &ue) && ue.Status == http.StatusUnauthorized && ue.Kind == ErrClient
+}
+
+// IsSessionDead 报告 err 是否为业务层会话失效（HTTP 401 + 12153 等 marker）。
+func IsSessionDead(err error) bool {
+	var ue *Error
+	return errors.As(err, &ue) && ue.Kind == ErrSessionDead
+}
+
+// refreshRevokedMarkers 上游明确「refresh token 已吊销」的文案。
+// 与通用 12153（会话暂时不可用）区分：命中这些词是终态，只能重新登录，
+// 不需要累计 3 次，也不该让并发等待方重复计数。
+var refreshRevokedMarkers = []string{"refresh token revoked", "refresh token is revoked"}
+
+// IsRefreshTokenRevoked 报告 err 是否为上游明确吊销 refresh token 的终态错误。
+func IsRefreshTokenRevoked(err error) bool {
+	var ue *Error
+	if !errors.As(err, &ue) || ue.Kind != ErrSessionDead {
+		return false
+	}
+	lower := strings.ToLower(ue.Msg)
+	for _, m := range refreshRevokedMarkers {
+		if strings.Contains(lower, m) {
+			return true
+		}
+	}
+	return false
+}
+
+// Explain 把上游/网络错误翻译成一句可读说明，供日志与面板展示。
+// 只做解释，不改变错误分类或调用方策略；无法识别时回落原始错误文本。
+func Explain(err error) string {
+	if err == nil {
+		return ""
+	}
+	var ue *Error
+	if errors.As(err, &ue) {
+		switch ue.Kind {
+		case ErrSessionDead:
+			if IsRefreshTokenRevoked(err) {
+				return "refresh token 已被上游吊销，必须重新登录该账号（解冻无效）"
+			}
+			return "上游会话失效（12153），需要重新登录该账号"
+		case ErrHardCredit:
+			return "账号积分不足，需签到/充值后才能恢复"
+		case ErrSoftRate:
+			if IsModelRateLimit(ue.Msg) {
+				return "该模型用量暂被限流（6004），可切换模型或等待重置"
+			}
+			return "上游限流/用量超限，冷却后可能自愈"
+		case ErrNotFound:
+			return "上游路径偶发 404，短冷却后重试"
+		case ErrServer:
+			return "上游服务异常（5xx/550），稍后重试"
+		case ErrContentBlocked:
+			return "上游内容/渠道指纹拦截（11128），可尝试降级提示词或修改内容"
+		case ErrBadParams:
+			return "请求体被上游拒绝（11101），检查客户端参数"
+		case ErrAccountFault:
+			if strings.Contains(strings.ToLower(ue.Msg), "request illegal") {
+				return "账号级授权风控（11140），需重新登录"
+			}
+			if strings.Contains(strings.ToLower(ue.Msg), "trial") {
+				return "试用未激活（14017），需完成注册激活"
+			}
+			return "账号级授权/配额故障，需重新登录或激活"
+		case ErrClient:
+			if IsGatewayUnauthorized(err) {
+				return "accessToken 被上游网关拒绝（会话吊销/在别处轮换），已尝试强制刷新"
+			}
+			lower := strings.ToLower(ue.Msg)
+			if strings.Contains(lower, "11102") || strings.Contains(lower, "service info not found") {
+				return "模型名不被上游识别（11102），检查模型 ID 是否为当前可用名称"
+			}
+			return "上游业务错误，检查请求参数或账号权限"
+		}
+	}
+	lower := strings.ToLower(err.Error())
+	switch {
+	case strings.Contains(lower, "stream error"), strings.Contains(lower, "wsarecv"),
+		strings.Contains(lower, "connection reset"), strings.Contains(lower, "forcibly closed"):
+		return "网络连接被上游重置，检查代理/网络稳定性"
+	case strings.Contains(lower, "context deadline exceeded"), strings.Contains(lower, "timeout"):
+		return "上游请求超时，稍后重试"
+	case strings.Contains(lower, "no such host"), strings.Contains(lower, "dial tcp"):
+		return "无法连接上游，检查 DNS/网络"
+	}
+	return err.Error()
 }
 
 func truncate(s string, n int) string {

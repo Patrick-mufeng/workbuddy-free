@@ -4,7 +4,6 @@ package scheduler
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log"
 	"sync"
@@ -67,6 +66,16 @@ type Scheduler struct {
 	// balanceInterval 余额刷新间隔（纳秒，0=暂停）。atomic 读写：执行循环每轮读当前值，
 	// SetBalanceInterval 可任意时刻热改（面板保存配置）。
 	balanceInterval atomic.Int64
+
+	// 批量任务防重入标记：面板连点、定时排程与手动触发可能同时进入同一个
+	// RunXNow。批量任务本身会对全池发上游请求，叠加执行既浪费额度又放大并发
+	// 刷新风险；这里用 CAS 保证同一任务同一时刻只有一趟在跑。
+	checkinRunning   atomic.Bool
+	travelRunning    atomic.Bool
+	activityRunning  atomic.Bool
+	keepaliveRunning atomic.Bool
+	blackcatRunning  atomic.Bool
+	balanceRunning   atomic.Bool
 }
 
 // New 构建。
@@ -91,6 +100,29 @@ func New(cfg Config) *Scheduler {
 		adoptTried:    make(map[string]string),
 		rearmSchedule: make(chan struct{}, 1),
 		rearmBalance:  make(chan struct{}, 1),
+	}
+}
+
+// tryRun 批量任务防重入：抢到标记才执行，否则记一行日志并跳过。
+func (s *Scheduler) tryRun(flag *atomic.Bool, name string, fn func()) bool {
+	if !flag.CompareAndSwap(false, true) {
+		log.Printf("%s: 已有同一任务在跑，本次跳过（防重入）", name)
+		return false
+	}
+	defer flag.Store(false)
+	fn()
+	return true
+}
+
+// Running 返回各批量任务的运行状态，供面板做“任务进行中”的冲突提示。
+func (s *Scheduler) Running() map[string]bool {
+	return map[string]bool{
+		"checkin":   s.checkinRunning.Load(),
+		"travel":    s.travelRunning.Load(),
+		"activity":  s.activityRunning.Load(),
+		"keepalive": s.keepaliveRunning.Load(),
+		"blackcat":  s.blackcatRunning.Load(),
+		"balance":   s.balanceRunning.Load(),
 	}
 }
 
@@ -257,7 +289,25 @@ func (s *Scheduler) Run(ctx context.Context) {
 // 旅行已从签到剥离为独立排程（travel_hours），不再搭签到便车。
 // 末尾追加连登管家（streak.go）：可兑换档位自动兑换 + 抽奖次数自动抽完——
 // 连登兑换按天数解锁，挂在每日签到后即「到天数那天自动完成兑换→抽奖闭环」。
-func (s *Scheduler) RunCheckinNow() {
+// RunCheckinNow 立即全量签到；已有同一任务在跑时跳过并返回 false。
+// 返回 bool 便于面板区分「已启动」与「正在执行」，调用方按语句调用也可忽略。
+func (s *Scheduler) RunCheckinNow() bool {
+	return s.tryRun(&s.checkinRunning, "全部签到", s.runCheckin)
+}
+
+// StartCheckinAsync 面板异步入口：抢到防重入标记后起 goroutine，立即返回是否启动。
+func (s *Scheduler) StartCheckinAsync() bool {
+	if !s.checkinRunning.CompareAndSwap(false, true) {
+		return false
+	}
+	go func() {
+		defer s.checkinRunning.Store(false)
+		s.runCheckin()
+	}()
+	return true
+}
+
+func (s *Scheduler) runCheckin() {
 	for _, st := range s.cfg.Pool.List() {
 		if st.Disabled {
 			continue
@@ -284,16 +334,20 @@ func (s *Scheduler) RunCheckinNow() {
 			if upstream.IsAlreadyCheckin(err) {
 				log.Printf("checkin %s: 今天已签到（幂等）", st.UID)
 			} else {
-				log.Printf("checkin %s: %v", st.UID, err)
+				log.Printf("checkin %s: %v | 说明: %s", st.UID, err, upstream.Explain(err))
 			}
 			// 其余业务错误也继续走余额查询
+		}
+		// 签到成功或上游回“今天已签到”都算当日已完成：记录自然日，面板按钮显示“已签到”。
+		if err == nil || upstream.IsAlreadyCheckin(err) {
+			s.cfg.Pool.MarkCheckin(st.UID, pool.CheckinDay(time.Now()))
 		}
 		// 分桶查余额：快过期窗口内的积分单独标记，pool 优先消耗；逐包明细一并落池供面板展示。
 		// ExpiringSoonWindow<=0 时退化为纯总量（与引入前一致）。
 		// 总量与明细经 RefreshCredits 一次写入，解冻语义同 ReenableIfCredits。
 		sum, err := s.cfg.Upstream.UserResourceSummary(a, s.cfg.ExpiringSoonWindow)
 		if err != nil {
-			log.Printf("user-resource %s: %v", st.UID, err)
+			log.Printf("user-resource %s: %v | 说明: %s", st.UID, err, upstream.Explain(err))
 			continue
 		}
 		s.cfg.Pool.RefreshCredits(st.UID, sum, true)
@@ -306,7 +360,24 @@ func (s *Scheduler) RunCheckinNow() {
 // 一条上报同时点亮 growth 连登 + 解锁 first_buddy 任务。
 // 上报成功后续跑 streak 自检（checkActivityStreak）：回读连登天数，发现
 // 「上报 200 但 streak 没涨」的静默丢弃（只读 oracle，不做重试）。
-func (s *Scheduler) RunActivityNow() {
+// RunActivityNow 立即全量活跃上报；防重入语义同 RunCheckinNow。
+func (s *Scheduler) RunActivityNow() bool {
+	return s.tryRun(&s.activityRunning, "活跃上报", s.runActivity)
+}
+
+// StartActivityAsync 面板异步入口。
+func (s *Scheduler) StartActivityAsync() bool {
+	if !s.activityRunning.CompareAndSwap(false, true) {
+		return false
+	}
+	go func() {
+		defer s.activityRunning.Store(false)
+		s.runActivity()
+	}()
+	return true
+}
+
+func (s *Scheduler) runActivity() {
 	first := true
 	for _, st := range s.cfg.Pool.List() {
 		if st.Disabled {
@@ -325,7 +396,7 @@ func (s *Scheduler) RunActivityNow() {
 		first = false
 		cid := fmt.Sprintf("wb2api-%d", time.Now().UnixMilli())
 		if err := s.cfg.Upstream.ReportChatActivity(a, cid, ""); err != nil {
-			log.Printf("activity %s: %v", a.UID, err)
+			log.Printf("activity %s: %v | 说明: %s", a.UID, err, upstream.Explain(err))
 			continue
 		}
 		s.checkActivityStreak(a) // 上报成功 → 回读 streak 自检
@@ -342,7 +413,7 @@ func (s *Scheduler) RunActivityNow() {
 func (s *Scheduler) checkActivityStreak(a *auth.Auth) bool {
 	days, err := s.cfg.Upstream.GrowthStreak(a)
 	if err != nil {
-		log.Printf("activity %s: streak check failed (report OK): %v", a.UID, err)
+		log.Printf("activity %s: streak check failed (report OK): %v | 说明: %s", a.UID, err, upstream.Explain(err))
 		return true
 	}
 	if days == 0 {
@@ -357,7 +428,27 @@ func (s *Scheduler) checkActivityStreak(a *auth.Auth) bool {
 // 12153 禁用走 Pool.NoteSessionDead 的**连续计数**语义：一次刷新失败不再立即杀号，
 // 连续 sessionDeadThreshold 次（3 次）才禁用（P0-1：13 个 disabled 号全是历史误判）。
 // 刷新成功 → ClearSessionDead 清计数（错误判定的账号有复活路径）。
-func (s *Scheduler) RunKeepaliveNow() {
+// RunKeepaliveNow 立即对所有账号刷新 token；session 死亡的自动禁用。
+// 防重入：已有同一任务在跑时跳过并返回 false。
+// 12153 语义：明确 “refresh token revoked” 立即标记需重登；其他 12153 仍走
+// Pool.NoteSessionDead 连续计数（3 次），防网络抖动误杀。
+func (s *Scheduler) RunKeepaliveNow() bool {
+	return s.tryRun(&s.keepaliveRunning, "全部保活", s.runKeepalive)
+}
+
+// StartKeepaliveAsync 面板异步入口：抢到防重入标记后起 goroutine，立即返回是否启动。
+func (s *Scheduler) StartKeepaliveAsync() bool {
+	if !s.keepaliveRunning.CompareAndSwap(false, true) {
+		return false
+	}
+	go func() {
+		defer s.keepaliveRunning.Store(false)
+		s.runKeepalive()
+	}()
+	return true
+}
+
+func (s *Scheduler) runKeepalive() {
 	for _, st := range s.cfg.Pool.List() {
 		if st.Disabled {
 			continue
@@ -366,18 +457,18 @@ func (s *Scheduler) RunKeepaliveNow() {
 		if a == nil || a.RefreshToken == "" {
 			continue
 		}
-		if err := s.cfg.Upstream.RefreshToken(a); err != nil {
-			log.Printf("keepalive %s: %v", st.UID, err)
-			var ue *upstream.Error
-			if errors.As(err, &ue) && ue.Kind == upstream.ErrSessionDead {
-				if s.cfg.Pool.NoteSessionDead(st.UID) {
-					log.Printf("keepalive %s: 连续 %d 次 12153 session dead — 禁用", st.UID, pool.SessionDeadThreshold())
-				}
+		leader, err := s.cfg.Upstream.RefreshTokenLeader(a, "keepalive")
+		if err != nil {
+			// 单飞等待方共享 leader 的错误：只让 leader 记账，避免同一事件被
+			// N 个并发调用方各记一次 12153。
+			if leader {
+				log.Printf("keepalive %s: %v | 说明: %s", st.UID, err, upstream.Explain(err))
+				s.noteRefreshFailure("keepalive", st.UID, err)
 			}
 			continue
 		}
 		s.cfg.Pool.ClearSessionDead(st.UID) // 刷新成功清误判计数，失败不该累计
-		if err := a.SaveAtomic(); err != nil {
+		if err := s.cfg.Pool.SaveAuthIfCurrent(a); err != nil {
 			log.Printf("keepalive %s save: %v", st.UID, err)
 		}
 	}
@@ -387,31 +478,52 @@ func (s *Scheduler) RunKeepaliveNow() {
 // 轮换（本地 expiresAt 仍远未到，按过期时间的 NeedsRefresh 不会触发）。强制
 // RefreshToken 一次：
 //   - 成功 → 清 12153 计数 + 落盘，返回 nil（调用方用新 token 重试原请求一次）；
-//   - 失败且 12153 → NoteSessionDead 连续计数（达到阈值禁用，与 keepalive 同口径；
-//     余额刷新每 5 分钟一跳，死号约 15 分钟内收敛禁用，不再每天刷 401）；
-//   - 其他失败（网络抖动等）→ 原样返回，不计数（与 keepalive 的误判防护一致）。
+//   - 失败且明确 revoked → 立即标记需重登（终态，不再等 3 次）；
+//   - 其他 12153 → NoteSessionDead 连续计数（与 keepalive 同口径）；
+//   - 非 12153（网络抖动等）→ 原样返回，不计数。
 func (s *Scheduler) revalidateOn401(a *auth.Auth) error {
-	if err := s.cfg.Upstream.RefreshToken(a); err != nil {
-		var ue *upstream.Error
-		if errors.As(err, &ue) && ue.Kind == upstream.ErrSessionDead {
-			if s.cfg.Pool.NoteSessionDead(a.UID) {
-				log.Printf("revalidate %s: 连续 %d 次 12153 session dead — 禁用", a.UID, pool.SessionDeadThreshold())
-			}
+	leader, err := s.cfg.Upstream.RefreshTokenLeader(a, "revalidate")
+	if err != nil {
+		if leader {
+			log.Printf("revalidate %s: %v | 说明: %s", a.UID, err, upstream.Explain(err))
+			s.noteRefreshFailure("revalidate", a.UID, err)
 		}
 		return err
 	}
 	s.cfg.Pool.ClearSessionDead(a.UID)
-	if err := a.SaveAtomic(); err != nil {
+	if err := s.cfg.Pool.SaveAuthIfCurrent(a); err != nil {
 		log.Printf("revalidate %s save: %v", a.UID, err)
 	}
 	return nil
 }
 
+// noteRefreshFailure 统一处理刷新失败的账号状态：
+//   - 明确 “refresh token revoked” → 终态，立即 Disable 并标注需重新登录；
+//   - 其他 12153 → 连续计数，达到阈值才禁用（防网络抖动误杀）；
+//   - 非 session 错误 → 不计入 12153 计数。
+func (s *Scheduler) noteRefreshFailure(prefix, uid string, err error) {
+	if upstream.IsRefreshTokenRevoked(err) {
+		s.cfg.Pool.Disable(uid, "12153 refresh token revoked (需重新登录)")
+		log.Printf("%s %s: refresh token 已被上游吊销，已标记需重新登录（解冻无效）", prefix, uid)
+		return
+	}
+	if upstream.IsSessionDead(err) {
+		if s.cfg.Pool.NoteSessionDead(uid) {
+			log.Printf("%s %s: 连续 %d 次 12153 session dead — 禁用（需重新登录）",
+				prefix, uid, pool.SessionDeadThreshold())
+		}
+	}
+}
+
 // RunBalanceRefreshNow 并发对所有非禁用账号查询余额并更新池内 credits。
 // 解冻语义与签到一致（ReenableIfCredits：余额 > 0 的冷却账号自动解冻），
-// 但不做签到、不刷新 token——只让"积分"这个观测量保持新鲜。
-// 供两类入口复用：后台周期任务（StartBalanceRefresh）与面板手动全量刷新。
-func (s *Scheduler) RunBalanceRefreshNow() {
+// 但不做签到、只让"积分"这个观测量保持新鲜。
+// 防重入：已有余额刷新在跑时跳过并返回 false。
+func (s *Scheduler) RunBalanceRefreshNow() bool {
+	return s.tryRun(&s.balanceRunning, "全部余额刷新", s.runBalanceRefresh)
+}
+
+func (s *Scheduler) runBalanceRefresh() {
 	var wg sync.WaitGroup
 	for _, st := range s.cfg.Pool.List() {
 		if st.Disabled {
@@ -426,12 +538,11 @@ func (s *Scheduler) RunBalanceRefreshNow() {
 			defer wg.Done()
 			sum, err := s.cfg.Upstream.UserResourceSummary(a, s.cfg.ExpiringSoonWindow)
 			// 网关层 401 兜底：强制刷新一次再用新 token 重查（签到路径同款，见 revalidateOn401）。
-			// 死号经此累计 12153 计数，3 跳（约 15 分钟）后自动禁用，余额刷新随之跳过。
 			if upstream.IsGatewayUnauthorized(err) && s.revalidateOn401(a) == nil {
 				sum, err = s.cfg.Upstream.UserResourceSummary(a, s.cfg.ExpiringSoonWindow)
 			}
 			if err != nil {
-				log.Printf("balance %s: %v", uid, err)
+				log.Printf("balance %s: %v | 说明: %s", uid, err, upstream.Explain(err))
 				return
 			}
 			s.cfg.Pool.RefreshCredits(uid, sum, true)

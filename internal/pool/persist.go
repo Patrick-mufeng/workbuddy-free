@@ -133,6 +133,7 @@ func (p *Pool) applyAccountsLocked(accounts map[string]stateAccount) {
 			errTotal:     errTotal,
 			lastErr:      s.LastErr,
 			lastSuccess:  s.LastSuccess,
+			lastCheckin:  s.LastCheckin,
 			tokenUsage:   s.TokenUsage,
 			softStreak:   s.SoftStreak,
 		}
@@ -209,6 +210,7 @@ func (p *Pool) stateOverviewLocked() stateFile {
 			ErrTotal:     e.errTotal,
 			LastSuccess:  e.lastSuccess,
 			LastErr:      e.lastErr,
+			LastCheckin:  e.lastCheckin,
 			TokenUsage:   e.tokenUsage,
 			SoftStreak:   e.softStreak,
 		}

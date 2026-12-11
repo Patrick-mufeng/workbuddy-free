@@ -17,6 +17,29 @@ func (p *Pool) Disable(uid, reason string) {
 	}
 }
 
+// checkinZone 签到自然日口径：上游每日签到按 00:00 CST 重置（中国无夏令时，固定 +8）。
+var checkinZone = time.FixedZone("CST", 8*60*60)
+
+// CheckinDay 返回 t 所属的签到自然日（CST，2006-01-02）。调度器与面板共用，
+// 避免各自拼时区导致“刚过 0 点按钮没变”的偏差。
+func CheckinDay(t time.Time) string { return t.In(checkinZone).Format("2006-01-02") }
+
+// MarkCheckin 记录账号最近一次签到成功/上游返回“今天已签到”的自然日（CST）。
+// 只更新展示状态，不改变选号/冷却；落盘由后台 flusher 负责。
+func (p *Pool) MarkCheckin(uid, day string) {
+	if day == "" {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	e, ok := p.byUID[uid]
+	if !ok {
+		return
+	}
+	e.lastCheckin = day
+	p.dirty.Store(true)
+}
+
 // NoteSessionDead 记录一次 ErrSessionDead（12153）——**不立即禁用**。
 // 旧行为一次 12153 即 Disable，但 12153 会被临时性触发（网络抖动/上游闪断/refresh
 // 竞态），一次失败就永久杀号会误杀健康账号（P0-1 侦察：13 个 disabled 号全部 refresh
@@ -214,6 +237,17 @@ func (p *Pool) AuthByUID(uid string) *auth.Auth {
 	return nil
 }
 
+// SaveAuthIfCurrent 仅当池仍持有同一个 *Auth 时才原子写回。
+// 刷新是异步的：面板可能在刷新期间重登并 Pool.Add 替换了凭证对象，
+// 旧刷新结果再 SaveAtomic 会把刚登录的新凭证覆盖回旧 token。
+// 用指针相等做最后一道闸（窗口内仍可能发生替换，但已把常见竞态挡掉）。
+func (p *Pool) SaveAuthIfCurrent(a *auth.Auth) error {
+	if a == nil || p.AuthByUID(a.UID) != a {
+		return nil
+	}
+	return a.SaveAtomic()
+}
+
 // AvailableUIDs 返回当前 healthy 且未占满在途名额的账号 UID 列表（按 UID 排序，稳定输出）。
 // 供会话粘性路由（internal/session）做快路径命中校验 + 双段分配；无可用返回空切片。
 func (p *Pool) AvailableUIDs() []string {
@@ -407,6 +441,8 @@ func (p *Pool) statusOf(uid string, e *entry) Status {
 		TokenUsage:        e.tokenUsage,
 		LastSuccessTime:   e.lastSuccess,
 		LastErrTime:       e.lastErr,
+		LastCheckin:       e.lastCheckin,
+		CheckedInToday:    e.lastCheckin != "" && e.lastCheckin == CheckinDay(now),
 		Until:             e.until,
 		SoftStreak:        e.softStreak,
 		InFlight:          int(e.inFlight.Load()),

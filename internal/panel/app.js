@@ -11,6 +11,10 @@ let view = 'accounts';
 let cfgLoaded = null;
 let logPin = true, loginState = null, loginTimer = null;
 let refTimer = null;
+// 服务端批量任务运行态（overview.tasks_running）与前端批量按钮冷却表。
+// 批量任务会对全池发上游请求；同时触发多个既浪费额度，也会放大并发刷新风险。
+let tasksRunning = {};
+const batchCooldown = new Map(); // key → 下次允许触发的时间戳
 // 统计页状态提到顶层：首屏直接以 #stats 进入时 go() 会立刻调用 loadStats，
 // 若声明在文件后段（let 不提升）会撞上暂时性死区。
 let statsRng = '30d', statsData = null, statsPainted = false;
@@ -236,7 +240,7 @@ $('btnKey').onclick = async () => {
 $('keyInput').addEventListener('keydown', e => { if (e.key === 'Enter') $('btnKey').click(); });
 
 /* ── 路由 ─────────────────────────────────────────────────────────── */
-const TITLES = { accounts: '账号池', credits: '积分明细', stats: '用量统计', taskscenter: '任务中心', models: '模型与档位', config: '配置', logs: '运行日志' };
+const TITLES = { accounts: '账号池', credits: '积分明细', stats: '用量统计', taskscenter: '任务中心', models: '模型与档位', config: '配置', notes: '使用注意事项', logs: '运行日志' };
 // moveNavPill 侧栏的「岛」滑到当前项：只写 transform，位置取当前链接的 offset。
 // animate=false 时先关过渡再落位（首帧、改主题、改窗口都用它）。
 let navReady = false;
@@ -330,6 +334,14 @@ function renderAccounts(list) {
     const expLine = '<div class="cellsub' + (s.credits_expiring > 0 ? ' warn' : '') + '">' +
       (s.credits_expiring > 0 ? esc(win ? win + '内到期 ' : '快过期 ') + formatInt(s.credits_expiring) : '') + '</div>';
     const frozen = s.disabled || cool > 0;
+    // 签到按钮直接透出当日状态：已签到 → 绿色“已签到”且不可再点；
+    // 国际版账号没有 CN 签到体系 → 显示“无需签到”，避免点了才报错。
+    const checkinBtn = s.realm === 'global'
+      ? '<button class="xs" disabled title="国际版账号无 CN 签到体系">无需签到</button>'
+      : (s.checked_in_today
+        ? '<button class="xs done" data-a="checkin" data-u="' + esc(s.uid) + '" disabled title="今天已签到' +
+          (s.last_checkin ? '（' + esc(s.last_checkin) + '）' : '') + '">已签到</button>'
+        : '<button class="xs" data-a="checkin" data-u="' + esc(s.uid) + '">签到</button>');
     const tu = s.token_usage || {};
     const req = tu.request_count || 0;
     const totalTok = formatTokenCount(tu.total_tokens);
@@ -346,7 +358,7 @@ function renderAccounts(list) {
       '<td class="usage" title="' + esc(usageTitle) + '" aria-label="' + esc(usageTitle) + '"><div><b>' + req + '</b> 次 · <b>' + totalTok + '</b>' + totalTokUnit + '</div><div class="u2">' + latency + ' · ' + rate + '</div></td>' +
       '<td class="num dim">' + ago(s.last_success) + '</td>' +
       '<td class="c-acts"><span class="acts">' +
-        '<button class="xs" data-a="checkin" data-u="' + esc(s.uid) + '">签到</button>' +
+        checkinBtn +
         '<button class="xs" data-a="balance" data-u="' + esc(s.uid) + '">余额</button>' +
         '<button class="xs" data-a="tasks" data-u="' + esc(s.uid) + '">任务</button>' +
         (frozen ? '<button class="xs primary" data-a="revive" data-u="' + esc(s.uid) + '">解冻</button>'
@@ -402,6 +414,7 @@ async function loadOverview(quiet) {
     $('sHealthy').closest('.kpi').classList.toggle('ok', d.healthy > 0);
     $('sSticky').textContent = d.sticky_sessions;
     paintPoolKpis(d);
+    tasksRunning = d.tasks_running || {};
     expSoonMin = d.expiring_soon_minutes || 0;
     // 面板地址变了（比如换了网络）才重画 API 地址，避免每 5 秒无谓地改 DOM
     if ((d.panel_url || '') !== panelURL) { panelURL = d.panel_url || ''; renderApiAddr(); }
@@ -460,22 +473,66 @@ $('accBody').addEventListener('keydown', ev => {
   openCredit(cell.dataset.u);
 });
 
-$('btnCheckinAll').onclick = async () => {
-  try { await api('checkin_all', { method: 'POST' }); toast('全部签到已开始，结果见日志', 'ok'); }
-  catch (e) { toast(e.message, 'err'); }
+/* ── 批量操作闸门 ─────────────────────────────────────────────────── */
+/* 批量任务会对全池发上游请求；同时触发多个既浪费额度，也会放大并发刷新风险
+   （refresh token 被并发使用会触发上游复用吊销）。这里做两层保护：
+   1) 8 秒冷却：防连点；
+   2) 冲突确认：已有任务在跑时弹窗说明风险，由用户决定是否继续。
+   服务端 scheduler 另有 CAS 防重入（同一任务只会跑一趟），这里主要是 UX。 */
+const TASK_LABEL = {
+  checkin: '全部签到', travel: '旅行巡检', activity: '活跃上报',
+  keepalive: '全部保活', balance: '余额刷新', blackcat: '夜猫子',
 };
-$('btnKeepaliveAll').onclick = async () => {
-  try { await api('keepalive_all', { method: 'POST' }); toast('全部保活已开始，结果见日志', 'ok'); }
-  catch (e) { toast(e.message, 'err'); }
-};
-$('btnTravelAll').onclick = async () => {
-  try { await api('travel_all', { method: 'POST' }); toast('旅行巡检已开始（含领养链路），结果见日志', 'ok'); }
-  catch (e) { toast(e.message, 'err'); }
-};
-$('btnActivityAll').onclick = async () => {
-  try { await api('activity_all', { method: 'POST' }); toast('活跃上报已开始，结果见日志', 'ok'); }
-  catch (e) { toast(e.message, 'err'); }
-};
+function runningTaskNames() {
+  return Object.keys(tasksRunning).filter(k => tasksRunning[k]).map(k => TASK_LABEL[k] || k);
+}
+// allowBatch 冷却 + 冲突确认；返回 false 表示本次不执行。
+function allowBatch(key, label, cooldownMs) {
+  const now = Date.now();
+  const until = batchCooldown.get(key) || 0;
+  if (now < until) {
+    toast(`「${label}」刚触发过，请 ${Math.ceil((until - now) / 1000)} 秒后再试`, 'err');
+    return false;
+  }
+  const running = runningTaskNames();
+  if (running.length) {
+    if (!confirm(`检测到「${running.join('、')}」正在执行。\n同时触发「${label}」会叠加上游请求，可能增加账号掉线风险。\n\n仍要继续？`)) return false;
+  }
+  batchCooldown.set(key, now + (cooldownMs || 8000));
+  return true;
+}
+// guardBatch 批量按钮统一入口：冷却/确认 → 禁用按钮 → 调用接口 → 恢复。
+async function guardBatch(btn, key, label, fn) {
+  if (!allowBatch(key, label, 8000)) return;
+  const old = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '执行中…';
+  try {
+    await fn();
+  } catch (e) {
+    toast(e.message, 'err');
+  } finally {
+    setTimeout(() => { btn.disabled = false; btn.textContent = old; }, 1200);
+    setTimeout(() => loadOverview(true), 800);
+  }
+}
+
+$('btnCheckinAll').onclick = () => guardBatch($('btnCheckinAll'), 'checkin', '全部签到', async () => {
+  await api('checkin_all', { method: 'POST' });
+  toast('全部签到已开始，结果见日志', 'ok');
+});
+$('btnKeepaliveAll').onclick = () => guardBatch($('btnKeepaliveAll'), 'keepalive', '全部保活', async () => {
+  await api('keepalive_all', { method: 'POST' });
+  toast('全部保活已开始，结果见日志', 'ok');
+});
+$('btnTravelAll').onclick = () => guardBatch($('btnTravelAll'), 'travel', '旅行巡检', async () => {
+  await api('travel_all', { method: 'POST' });
+  toast('旅行巡检已开始（含领养链路），结果见日志', 'ok');
+});
+$('btnActivityAll').onclick = () => guardBatch($('btnActivityAll'), 'activity', '活跃上报', async () => {
+  await api('activity_all', { method: 'POST' });
+  toast('活跃上报已开始，结果见日志', 'ok');
+});
 
 /* ── 积分明细 ─────────────────────────────────────────────────────── */
 /* 数据来源：余额刷新（后台定时或手动）时，上游按「积分包」逐个返回的明细，网关原样存在
@@ -723,6 +780,7 @@ function paintExpiryRing(accs, loaded) {
 
 $('btnCreditsReload').onclick = () => loadCredits(false);
 $('btnCreditsLive').onclick = async () => {
+  if (!allowBatch('balance', '从上游刷新全部', 10000)) return;
   const b = $('btnCreditsLive');
   b.disabled = true; b.textContent = '刷新中…';
   try { await api('balance_all', { method: 'POST' }); await loadCredits(true); toast('已从上游刷新全部账号的积分', 'ok'); }
@@ -732,6 +790,8 @@ $('btnCreditsLive').onclick = async () => {
 $('crBody').addEventListener('click', async ev => {
   const btn = ev.target.closest('button[data-a]');
   if (btn && btn.dataset.a === 'live') {
+    // 单号余额也是真实上游调用：同一账号 3 秒内不重复触发（防连点打爆单号）。
+    if (!allowBatch('live:' + btn.dataset.u, '单号余额刷新', 3000)) return;
     btn.disabled = true;
     try { await api('accounts/' + encodeURIComponent(btn.dataset.u) + '/balance', { method: 'POST' }); toast('已从上游刷新', 'ok'); }
     catch (e) { toast(e.message, 'err'); }
@@ -1518,6 +1578,13 @@ $('cfgForm').onsubmit = async ev => {
 /* ── 添加账号 ─────────────────────────────────────────────────────── */
 function openAdd() {
   $('addVeil').classList.add('on');
+  // 批量任务进行中时提示：登录会覆盖凭证，若与保活/余额刷新并发，
+  // 旧刷新结果可能覆盖新登录（上游也会把并发刷新视为重放）。
+  const busy = runningTaskNames();
+  $('addBusy').hidden = !busy.length;
+  $('addBusy').textContent = busy.length
+    ? `注意：${busy.join('、')}正在执行。此时登录可能与其并发刷新凭证，建议等任务完成后再登录。`
+    : '';
   // 重置到选域态：选域可见、加载/就绪/完成/错误全收，起始按钮亮起。
   $('addPick').hidden = false;
   $('addLoad').hidden = true; $('addReady').hidden = true;
@@ -1583,6 +1650,7 @@ addEventListener('keydown', ev => {
   else if ($('addVeil').classList.contains('on')) closeAdd();
 });
 $('btnRefresh').onclick = async () => {
+  if (!allowBatch('balance', '刷新余额', 10000)) return;
   const b = $('btnRefresh');
   b.disabled = true; b.textContent = '刷新中…';
   try {

@@ -34,6 +34,7 @@ type LogEntry struct {
 var taskPrefixes = []string{
 	"school ", "streak-bonus ", "travel ", "blackcat ", "lottery ",
 	"checkin ", "activity ", "keepalive ", "balance ", "user-resource ",
+	"revalidate ",
 	"panel: 任务", "panel: 一键", "panel: checkin", "panel: 手动",
 	"panel: 队列",
 }

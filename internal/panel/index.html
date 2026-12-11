@@ -199,6 +199,8 @@ button.xs.primary { background: var(--teal); color: #fff; }
 button.xs.primary:hover:not(:disabled) { background: var(--teal-2); }
 button.xs.danger { color: var(--bad-ink); }
 button.xs.danger:hover:not(:disabled) { background: var(--bad-soft); color: var(--bad-ink); }
+/* 当日已签到：做成绿色状态签而不是灰掉的按钮，让人一眼看出“这个号今天完成了” */
+button.xs.done:disabled { opacity: 1; color: var(--ok-ink); background: var(--ok-soft); font-weight: 600; }
 button svg.ic { width: 16px; height: 16px; stroke-width: 1.8; }
 /* 卡角的圆形入口（进详情） */
 .rbtn { width: 34px; height: 34px; padding: 0; border-radius: 50%; color: var(--ink); background: var(--bg); }
@@ -452,6 +454,14 @@ td.exp-over { color: var(--bad-ink); }
 /* 模型只有寥寥几行：卡片按内容取高，不硬撑满屏，留白留给灰底 */
 #view-models { align-items: start; }
 #view-models .card { max-height: 100%; }
+/* 使用注意事项：两列卡片，长文只在这一页内部滚动 */
+#view-notes { overflow: auto; }
+.notes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-content: start; padding-bottom: 4px; }
+.notes .card { overflow: visible; }
+.notes-list { margin: 0; padding: 0 0 6px 18px; display: grid; gap: 9px; }
+.notes-list li { font-size: 13.5px; line-height: 1.7; color: var(--ink-2); }
+.notes-list li b { color: var(--ink); font-weight: 600; }
+.notes-list code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12.5px; background: var(--line); border-radius: 4px; padding: 1px 5px; color: var(--ink); }
 #view-models .tbl-wrap { flex: 0 1 auto; min-height: 0; }
 #view-models .tbl-wrap::after { content: ""; display: block; height: 8px; }
 #view-config { overflow: auto; padding-bottom: 4px; }
@@ -747,6 +757,7 @@ td.exp-over { color: var(--bad-ink); }
 }
 @media (max-width: 1280px) {
   .shell { grid-template-columns: 72px minmax(0, 1fr); }
+  .notes { grid-template-columns: minmax(0, 1fr); }
   .brand { justify-content: center; padding: 0; }
   .brand .txt, .gl, .nav a span, .gatecard .txt, .credit { display: none; }
   .nav a { justify-content: center; padding: 0; }
@@ -847,6 +858,9 @@ td.exp-over { color: var(--bad-ink); }
       </div>
       <div class="grp">
         <div class="gl">设置与其他</div>
+        <a href="#notes" data-view="notes">
+          <svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 7.3v4M8 4.7v.1"/></svg>
+          <span>使用注意事项</span></a>
         <a href="#logs" data-view="logs">
           <svg viewBox="0 0 16 16"><path d="M2.5 3.5h11M2.5 8h11M2.5 12.5h7"/></svg>
           <span>运行日志</span></a>
@@ -1350,6 +1364,71 @@ td.exp-over { color: var(--bad-ink); }
       </form>
     </section>
 
+    <!-- 使用注意事项：给运维/日常使用看的静态说明，不读写上游 -->
+    <section class="view" id="view-notes" hidden aria-label="使用注意事项">
+      <div class="notes">
+        <div class="card">
+          <header><h2>账号与登录</h2></header>
+          <div class="pad"><ul class="notes-list">
+            <li><b>12153 / refresh token revoked 是终态。</b>上游已经吊销 refresh token，面板「解冻」无效，只能点右上角「添加账号」，用同一个账号重新登录覆盖凭证。</li>
+            <li>重登完成后会<b>热加载回池</b>，不需要重启；浏览器里如果已经登录着别的 WorkBuddy 账号，先用无痕窗口或换号，避免登错。</li>
+            <li><b>同一份 <code>auths/</code> 只能给一个实例使用。</b>不要和 Hub、第二份副本或其它工具共用，refresh token 轮换会互相顶掉。</li>
+            <li>重登时如果面板提示「批量任务正在执行」，建议等保活/余额刷新跑完再登录，避免并发刷新把新凭证覆盖。</li>
+          </ul></div>
+        </div>
+
+        <div class="card">
+          <header><h2>稳定性与批量操作</h2></header>
+          <div class="pad"><ul class="notes-list">
+            <li><b>宿主尽量 24 小时在线。</b>22:00 的 token 保活需要进程在跑；整夜关机/睡眠会错过刷新窗口，第二天更容易掉线。</li>
+            <li>批量签到 / 旅行 / 活跃 / 保活 / 余额刷新都有<b>服务端防重入</b>；面板按钮另有 8–10 秒冷却，连点不会重复起任务。</li>
+            <li>弹出「已有任务正在执行」的确认框时，先看清是哪个任务；同时触发多个批量任务会叠加上游请求，增加风控和掉线概率。</li>
+            <li>刷新链路已按账号单飞：同一账号同一时刻只会有一个真实刷新。若仍掉线，先看 <code>data/refresh.log</code> 的 <code>reason / result / hint</code>，能直接看出是哪个号、哪条路径、被吊销还是网络失败。</li>
+          </ul></div>
+        </div>
+
+        <div class="card">
+          <header><h2>模型与客户端</h2></header>
+          <div class="pad"><ul class="notes-list">
+            <li>模型 ID 请用 <code>/v1/models</code> 返回的<b>完整名称</b>，例如 <code>cn:deepseek-v4.1-flash</code>；配置页「API 地址」可直接复制 Base URL。</li>
+            <li>运行日志的请求表只保留模型名前 <b>11 个字符</b>，所以 <code>cn:deepseek</code> 通常只是 <code>cn:deepseek-v4.1-flash</code> 的截断显示，不是真实模型名。</li>
+            <li><code>cn:</code> 前缀走国内版账号，<code>global:</code> 走国际版；<b>global 账号没有 CN 签到和猫猫旅行</b>，面板会显示「无需签到」。</li>
+            <li>如果客户端报 <code>11102 model ... service info not found</code>，是模型名不被上游识别，换 <code>/v1/models</code> 里的 ID 即可。</li>
+          </ul></div>
+        </div>
+
+        <div class="card">
+          <header><h2>签到与成长任务</h2></header>
+          <div class="pad"><ul class="notes-list">
+            <li>账号表的「签到」按钮会显示<b>今日是否已签到</b>（CST 自然日，落盘保存）；签到成功或上游回「今天已签到」都会变成绿色「已签到」。</li>
+            <li>默认排程：签到 <b>9/21</b> 点、猫猫旅行 <b>9/21</b> 点、活跃上报 <b>10</b> 点、保活 <b>22</b> 点、夜猫子 <b>23</b> 点；都可在配置页改。</li>
+            <li><b>猫猫旅行仍可用</b>：每天派出/到站领奖，单号约 5–10 积分。当前上游任务列表只剩少量成长任务和只读等级任务，任务中心只显示上游当下存在的任务。</li>
+            <li>「关注公众号/视频号」这类任务需要<b>人工完成</b>，网关不能代替关注；夜猫子 <code>black_cat</code> 目前白天列表不可见，可能只在 23:00–08:00 出现，若长期无完成日志可在配置里关闭。</li>
+          </ul></div>
+        </div>
+
+        <div class="card">
+          <header><h2>安全</h2></header>
+          <div class="pad"><ul class="notes-list">
+            <li>公网部署<b>必须设置 <code>api_key</code></b>，并建议前置反向代理 / TLS；不要把 3012 端口直接暴露到公网。</li>
+            <li><code>auths/</code>、<code>config.json</code>、<code>data/state.json</code> 含真实凭证、密钥和账号标识，<b>不要提交 git、不要打包分享</b>。</li>
+            <li>运行日志不会记录 token 明文，但 <code>refresh.log</code> 会记录 uid 与刷新结果；分享日志前先脱敏。</li>
+            <li>面板的 API Key 与客户端填的密钥是同一把；浏览器只需输入一次（存在 localStorage）。</li>
+          </ul></div>
+        </div>
+
+        <div class="card">
+          <header><h2>日志与排障</h2></header>
+          <div class="pad"><ul class="notes-list">
+            <li>完整日志在 <code>data/</code>：<code>app.log</code>（全量，16MB×30）、<code>refresh.log</code>（刷新审计，8MB×30）、<code>wb2api.log / .err.log</code>（当前运行；每次启动前归档，保留 30 份）。面板「运行日志」只显示最近 500 行。</li>
+            <li>常见错误：<b>12153 revoked</b> → 重登；<b>网关 HTML 401</b> → accessToken 被拒，网关会自动刷新一次；<b>11128</b> → 渠道指纹拦截，会降级提示词重试；<b>550 / 5xx</b> → 上游异常；<b>proxyconnect</b> → 环境代理未启动（1.7.1 起登录流程已不走环境代理）。</li>
+            <li>升级前可保留回滚二进制：<code>wb2api.rollback-&lt;版本&gt;.exe</code>；重启进程会自动归档上一轮日志，不会覆盖。</li>
+            <li>版本号在侧栏底部；改配置后注意页面提示「需重启」还是「立即生效」。</li>
+          </ul></div>
+        </div>
+      </div>
+    </section>
+
     <!-- 日志 -->
     <section class="view" id="view-logs" hidden aria-label="运行日志">
       <div class="card">
@@ -1423,6 +1502,7 @@ td.exp-over { color: var(--bad-ink); }
       <div class="hint">浏览器完成腾讯账号登录，网关自动接续签到并载入账号池，无需重启。</div>
     </header>
     <div class="body">
+      <div id="addBusy" class="state err" hidden style="margin-bottom:10px"></div>
       <div id="addPick">
         <div class="realm-row">
           <span class="dim">版本：</span>

@@ -11,7 +11,11 @@ import (
 
 // RunBlackcatNow 对所有可用账号执行夜猫子对话补足（窗口外跳过）。
 // 由 blackcat_hours 排程（默认 [23]）触发；执行前二次校验 InNightWindow。
-func (s *Scheduler) RunBlackcatNow() {
+func (s *Scheduler) RunBlackcatNow() bool {
+	return s.tryRun(&s.blackcatRunning, "夜猫子", s.runBlackcat)
+}
+
+func (s *Scheduler) runBlackcat() {
 	if !upstream.InNightWindow(time.Now()) {
 		log.Printf("blackcat: 当前不在 23:00–08:00 计数窗口，跳过")
 		return

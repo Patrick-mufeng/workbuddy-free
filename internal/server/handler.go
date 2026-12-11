@@ -3,7 +3,6 @@ package server
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -568,18 +567,24 @@ func (h *Handler) chatCompletions(w http.ResponseWriter, r *http.Request) {
 
 		// token 临近过期 → 先 refresh（失败冷却换号）
 		if acct.NeedsRefresh(h.cfg.RefreshSkew) {
-			if err := h.cfg.Upstream.RefreshToken(acct); err != nil {
+			leader, err := h.cfg.Upstream.RefreshTokenLeader(acct, "chat-proactive")
+			if err != nil {
 				lastErr = err
-				var ue *upstream.Error
-				if errors.As(err, &ue) && ue.Kind == upstream.ErrSessionDead {
-					h.cfg.Pool.Disable(acct.UID, "refresh session dead")
-				} else {
-					h.cfg.Pool.NoteError(acct.UID)
+				// 单飞等待方共享 leader 的结果：惩罚/日志只由 leader 记一次。
+				if leader {
+					log.Printf("chat refresh uid=%s: %v | 说明: %s", acct.UID, err, upstream.Explain(err))
+					if upstream.IsRefreshTokenRevoked(err) {
+						h.cfg.Pool.Disable(acct.UID, "12153 refresh token revoked (需重新登录)")
+					} else if upstream.IsSessionDead(err) {
+						h.cfg.Pool.Disable(acct.UID, "refresh session dead")
+					} else {
+						h.cfg.Pool.NoteError(acct.UID)
+					}
 				}
 				fail(acct.UID)
 				continue
 			}
-			if err := acct.SaveAtomic(); err != nil {
+			if err := h.cfg.Pool.SaveAuthIfCurrent(acct); err != nil {
 				// 刷新成功但落盘失败：下次启动会用旧 token，必须暴露
 				log.Printf("chat refresh uid=%s: save auth failed: %v", acct.UID, err)
 			}
@@ -636,8 +641,9 @@ func (h *Handler) chatCompletions(w http.ResponseWriter, r *http.Request) {
 			//   - 其他失败 → 维持 ErrClient「只换号不罚」现状（防雪崩语义不变）。
 			if status == http.StatusUnauthorized && kind == upstream.ErrClient && !reauthTried {
 				reauthTried = true
-				if rerr := h.cfg.Upstream.RefreshToken(acct); rerr == nil {
-					if serr := acct.SaveAtomic(); serr != nil {
+				leader, rerr := h.cfg.Upstream.RefreshTokenLeader(acct, "chat-reauth")
+				if rerr == nil {
+					if serr := h.cfg.Pool.SaveAuthIfCurrent(acct); serr != nil {
 						log.Printf("chat reauth uid=%s: save auth failed: %v", acct.UID, serr)
 					}
 					h.cfg.Pool.ClearSessionDead(acct.UID)
@@ -645,11 +651,15 @@ func (h *Handler) chatCompletions(w http.ResponseWriter, r *http.Request) {
 					releaseHeld()
 					log.Printf("chat uid=%s: gateway 401 -> token refreshed, retry in place", acct.UID)
 					continue
-				} else {
-					var rerrUE *upstream.Error
-					if errors.As(rerr, &rerrUE) && rerrUE.Kind == upstream.ErrSessionDead {
+				}
+				// 单飞等待方共享 leader 的错误：只由 leader 记录/惩罚一次。
+				if leader {
+					log.Printf("chat reauth uid=%s: %v | 说明: %s", acct.UID, rerr, upstream.Explain(rerr))
+					if upstream.IsRefreshTokenRevoked(rerr) {
+						h.cfg.Pool.Disable(acct.UID, "12153 refresh token revoked (需重新登录)")
+					} else if upstream.IsSessionDead(rerr) {
 						if h.cfg.Pool.NoteSessionDead(acct.UID) {
-							log.Printf("chat uid=%s: 连续 %d 次 12153 session dead — 禁用", acct.UID, pool.SessionDeadThreshold())
+							log.Printf("chat uid=%s: 连续 %d 次 12153 session dead — 禁用（需重新登录）", acct.UID, pool.SessionDeadThreshold())
 						}
 					}
 				}

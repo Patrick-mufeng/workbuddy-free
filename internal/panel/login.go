@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -49,7 +50,26 @@ func loginEndpoints(realm string) (state, token, account, origin string) {
 }
 
 // loginHTTP 设备授权专用 client：短超时、无 cookie（每请求携带 state，无会话态）。
-var loginHTTP = &http.Client{Timeout: 30 * time.Second}
+//
+// 显式禁用环境代理（Proxy=nil）：常见的 Clash/V2Ray 会设置 HTTP(S)_PROXY，
+// 网关进程若继承该环境变量，默认 Transport 会把 OAuth 请求发往 127.0.0.1:10808；
+// 代理没开时表现为 “proxyconnect ... actively refused”。网关其余上游客户端
+// （upstream.New 的自定义 Transport）本来就不走环境代理，登录流程必须保持一致。
+var loginHTTP = &http.Client{
+	Timeout: 30 * time.Second,
+	Transport: &http.Transport{
+		Proxy: nil,
+		DialContext: (&net.Dialer{
+			Timeout:   30 * time.Second,
+			KeepAlive: 30 * time.Second,
+		}).DialContext,
+		ForceAttemptHTTP2:     true,
+		MaxIdleConns:          10,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ExpectContinueTimeout: 1 * time.Second,
+	},
+}
 
 func commonHeaders(req *http.Request, origin string) {
 	req.Header.Set("Content-Type", "application/json")

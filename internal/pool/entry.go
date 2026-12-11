@@ -80,14 +80,19 @@ type Status struct {
 	RateLimitedModels []RateLimitedModel `json:"rate_limited_models,omitempty"`
 	// Realm 账号域（cn/global，auth.Realm() 计算值；含 global.enabled 开关闸）。
 	// 供面板/状态接口按域分组展示。
-	Realm           string     `json:"realm,omitempty"`
-	Disabled        bool       `json:"disabled"`
-	DisabledReason  string     `json:"disabled_reason,omitempty"` // 仅 disabled 账号：禁用原因（运维可见）
-	SuccessCount    int64      `json:"success_count,omitempty"`
-	ErrTotal        int64      `json:"err_total,omitempty"`
-	LastSuccessTime time.Time  `json:"last_success,omitempty"`
-	LastErrTime     time.Time  `json:"last_err,omitempty"`
-	TokenUsage      TokenUsage `json:"token_usage,omitempty"`
+	Realm           string    `json:"realm,omitempty"`
+	Disabled        bool      `json:"disabled"`
+	DisabledReason  string    `json:"disabled_reason,omitempty"` // 仅 disabled 账号：禁用原因（运维可见）
+	SuccessCount    int64     `json:"success_count,omitempty"`
+	ErrTotal        int64     `json:"err_total,omitempty"`
+	LastSuccessTime time.Time `json:"last_success,omitempty"`
+	LastErrTime     time.Time `json:"last_err,omitempty"`
+	// LastCheckin 最近一次签到成功/上游返回“今天已签到”的自然日（CST，2006-01-02）。
+	// CheckedInToday 由服务端按当前 CST 日期计算，面板直接据此把该账号的签到按钮
+	// 显示为“已签到”，不必让前端做时区判断。
+	LastCheckin    string     `json:"last_checkin,omitempty"`
+	CheckedInToday bool       `json:"checked_in_today"`
+	TokenUsage     TokenUsage `json:"token_usage,omitempty"`
 	// 运行态（不持久化）：在途请求数 + 熔断器状态。
 	InFlight     int       `json:"in_flight"`
 	BreakerFails int       `json:"breaker_fails"`
@@ -130,6 +135,7 @@ type entry struct {
 	errTotal        int64      // 累计错误（供成功率权重 successRate = successCount/(successCount+errTotal)，不清零）
 	lastErr         time.Time  // 最近一次错误时间
 	lastSuccess     time.Time  // 最近一次成功时间
+	lastCheckin     string     // 最近一次签到成功/已签到的自然日（CST，2006-01-02）
 	tokenUsage      TokenUsage // 聊天请求 token 用量摘要（持久化）
 	coolKind        CoolKind
 	until           time.Time // 冷却截止（即时冷却：CoolSoft 429 / CoolHard 余额耗尽）
@@ -287,6 +293,7 @@ type stateAccount struct {
 	ErrCount    int        `json:"err_count,omitempty"` // 兼容旧文件的迁移源，仅读取
 	LastSuccess time.Time  `json:"last_success,omitempty"`
 	LastErr     time.Time  `json:"last_err,omitempty"`
+	LastCheckin string     `json:"last_checkin,omitempty"` // 最近一次签到成功/已签到的自然日（CST）
 	TokenUsage  TokenUsage `json:"token_usage,omitempty"`
 	// SoftStreak 连续软冷却次数（软退避指数）。旧 state.json 缺此字段 → 零值，
 	// 退避从基数重新开始（向后兼容）。

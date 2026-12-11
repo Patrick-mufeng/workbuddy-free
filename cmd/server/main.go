@@ -15,11 +15,13 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
 	"github.com/linguo2625469/workbuddy2api-panel/internal/auth"
 	"github.com/linguo2625469/workbuddy2api-panel/internal/livecfg"
+	"github.com/linguo2625469/workbuddy2api-panel/internal/logfile"
 	"github.com/linguo2625469/workbuddy2api-panel/internal/panel"
 	"github.com/linguo2625469/workbuddy2api-panel/internal/pool"
 	"github.com/linguo2625469/workbuddy2api-panel/internal/redisstore"
@@ -61,7 +63,17 @@ import (
 //	       按天用量统计 / 统计保留天数」并入「账号池与流量治理」，两卡从 352 / 608px 变为 488 / 488px，
 //	       整页矮约 150px；配置文件路径挪到「服务」标题右侧，不再独占一行；1281–1660 宽下第一排按 6:6 分，
 //	       与第二排同一条分缝。字段、取值与保存逻辑不变。
-const appVersion = "1.6.1"
+//	1.7.0  刷新链路单飞：同一 uid 同一时刻只允许一个 refresh 在飞，等待方共享结果并只由 leader
+//	       记账，消除并发刷新触发上游 refresh token 复用吊销（12153 revoked）的根因；批量任务
+//	       增加服务端防重入（409）与面板冷却/冲突弹窗；12153 revoked 直接标记需重登；错误日志
+//	       追加中文「说明」；新增 data/app.log 与 data/refresh.log（按大小轮转）保留完整日志。
+//	1.7.1  面板「添加账号」显式禁用环境代理：Clash/V2Ray 设置 HTTP(S)_PROXY 且代理未启动时，
+//	       不再报 proxyconnect 127.0.0.1:10808 refused；与网关其他上游客户端行为一致。
+//	1.7.2  账号表「签到」按钮透出当日状态：签到成功或上游回“今天已签到”后显示绿色
+//	       “已签到”（CST 自然日，落盘 state.json，重启不丢）；国际版账号显示“无需签到”。
+//	1.8.0  新增「使用注意事项」页：账号与登录、稳定性、模型、签到与任务、安全、日志排障
+//	       六张说明卡，集中写清掉线重登、批量操作冲突、日志位置与常见错误对照。
+const appVersion = "1.8.0"
 
 func main() {
 	cfgPath := flag.String("config", "config.json", "配置文件路径（默认当前目录 config.json；不存在时自动生成推荐配置）")
@@ -86,6 +98,30 @@ func main() {
 		if err != nil {
 			log.Fatalf("load config: %v", err)
 		}
+	}
+
+	// 完整日志落盘（与启动脚本的 stdout/stderr 轮转互补）：
+	//   data/app.log     全量应用日志（log 包 + chat 表格），按大小轮转；
+	//   data/refresh.log 刷新审计（谁在什么时候刷新了哪个号、成功/失败/说明），
+	//                    单飞去重后一行对应一次真实上游刷新。
+	// 即使手动启动 exe（不经脚本），历史日志也不会只留在控制台。
+	logDir := filepath.Dir(cfg.StateFile)
+	if logDir == "." || logDir == "" {
+		logDir = "data"
+	}
+	var appLogW, refreshLogW *logfile.Writer
+	if w, err := logfile.New(filepath.Join(logDir, "app.log"), 16<<20, 30); err == nil {
+		appLogW = w
+		defer w.Close()
+		log.SetOutput(io.MultiWriter(os.Stderr, appLogW))
+	} else {
+		log.Printf("app.log 不可用（继续只用 stdout/stderr）：%v", err)
+	}
+	if w, err := logfile.New(filepath.Join(logDir, "refresh.log"), 8<<20, 30); err == nil {
+		refreshLogW = w
+		defer w.Close()
+	} else {
+		log.Printf("refresh.log 不可用（跳过刷新审计）：%v", err)
 	}
 
 	auths, err := auth.LoadDir(cfg.AuthDir)
@@ -147,6 +183,9 @@ func main() {
 	}
 
 	up := upstream.New()
+	if refreshLogW != nil {
+		up.SetRefreshLog(log.New(refreshLogW, "", log.LstdFlags))
+	}
 	// 短 RPC 总时长上限（refresh/checkin/balance/FetchModels），语义不变。
 	up.HTTP.Timeout = time.Duration(cfg.Upstream.TimeoutSeconds) * time.Second
 	// 聊天 SSE 首字节前（响应头）上限：cfg 已 normalize（缺省回落 timeout_seconds）。
@@ -253,8 +292,14 @@ func main() {
 			return saveConfig(raw, *cfgPath, live, p, up, sch)
 		},
 	})
-	log.SetOutput(io.MultiWriter(os.Stderr, pn.Logs()))
-	server.SetChatLogOutput(io.MultiWriter(os.Stdout, pn.Logs()))
+	logOutputs := []io.Writer{os.Stderr, pn.Logs()}
+	chatOutputs := []io.Writer{os.Stdout, pn.Logs()}
+	if appLogW != nil {
+		logOutputs = append(logOutputs, appLogW)
+		chatOutputs = append(chatOutputs, appLogW)
+	}
+	log.SetOutput(io.MultiWriter(logOutputs...))
+	server.SetChatLogOutput(io.MultiWriter(chatOutputs...))
 
 	h := server.NewHandler(server.Config{
 		Pool:         p,

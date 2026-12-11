@@ -43,7 +43,23 @@ func travelDay(t time.Time) string {
 // RunTravelNow 立即对池内所有可用账号执行一趟旅行巡检。
 // 禁用账号跳过；401/查询失败只跳过该账号本轮（不强刷 token，交 22:00 keepalive）；
 // 账号间限速 travelAccountDelay。
-func (s *Scheduler) RunTravelNow() {
+func (s *Scheduler) RunTravelNow() bool {
+	return s.tryRun(&s.travelRunning, "旅行巡检", s.runTravel)
+}
+
+// StartTravelAsync 面板异步入口。
+func (s *Scheduler) StartTravelAsync() bool {
+	if !s.travelRunning.CompareAndSwap(false, true) {
+		return false
+	}
+	go func() {
+		defer s.travelRunning.Store(false)
+		s.runTravel()
+	}()
+	return true
+}
+
+func (s *Scheduler) runTravel() {
 	first := true
 	for _, st := range s.cfg.Pool.List() {
 		if st.Disabled {

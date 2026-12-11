@@ -220,12 +220,22 @@ func (p *Panel) overview(w http.ResponseWriter, r *http.Request) {
 		"disabled":        disabled,
 		"in_flight_full":  inFlightFull,
 		"accounts":        p.cfg.Pool.List(),
+		// 批量任务运行态：前端在触发批量操作前提示冲突（避免与正在跑的任务叠加）。
+		"tasks_running": p.tasksRunning(),
 		// 快过期积分窗口（分钟，0 = 未启用）：前端据此标注账号表的「N 天内到期」。
 		"expiring_soon_minutes": p.expiringSoonMinutes(),
 		// 面板地址：本机视角是 127.0.0.1，其它设备视角是局域网 IP。
 		// 前端「复制访问地址」用它，用户不必自己找 IP。
 		"panel_url": accessURL(r),
 	})
+}
+
+// tasksRunning 批量任务运行态（scheduler 未注入时返回空表）。
+func (p *Panel) tasksRunning() map[string]bool {
+	if p.cfg.Scheduler == nil {
+		return map[string]bool{}
+	}
+	return p.cfg.Scheduler.Running()
 }
 
 // logsHandler 返回日志环形缓冲快照（时间升序，含频道标记 chat/task/sys）。
@@ -304,8 +314,13 @@ func (p *Panel) accountCheckin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	checkinMsg := ""
-	if err := p.cfg.Upstream.DailyCheckin(a); err != nil {
+	err := p.cfg.Upstream.DailyCheckin(a)
+	if err != nil {
 		checkinMsg = err.Error() // "今天已签到"等业务错误照常查余额
+	}
+	// 签到成功或上游明确的“今天已签到”都算当日已完成：面板按钮显示“已签到”。
+	if err == nil || upstream.IsAlreadyCheckin(err) {
+		p.cfg.Pool.MarkCheckin(uid, pool.CheckinDay(time.Now()))
 	}
 	resp := map[string]any{"ok": true}
 	if checkinMsg != "" {
@@ -386,8 +401,11 @@ func (p *Panel) checkinAll(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotImplemented, "scheduler not available")
 		return
 	}
-	go p.cfg.Scheduler.RunCheckinNow()
-	log.Printf("panel: 手动全量签到已触发（含猫猫旅行）")
+	if !p.cfg.Scheduler.StartCheckinAsync() {
+		writeErr(w, http.StatusConflict, "「全部签到」正在执行，请等待完成后再试")
+		return
+	}
+	log.Printf("panel: 手动全量签到已触发")
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "started": true})
 }
 
@@ -397,7 +415,10 @@ func (p *Panel) travelAll(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotImplemented, "scheduler not available")
 		return
 	}
-	go p.cfg.Scheduler.RunTravelNow()
+	if !p.cfg.Scheduler.StartTravelAsync() {
+		writeErr(w, http.StatusConflict, "「旅行巡检」正在执行，请等待完成后再试")
+		return
+	}
 	log.Printf("panel: 手动全量旅行巡检已触发")
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "started": true})
 }
@@ -408,7 +429,10 @@ func (p *Panel) activityAll(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotImplemented, "scheduler not available")
 		return
 	}
-	go p.cfg.Scheduler.RunActivityNow()
+	if !p.cfg.Scheduler.StartActivityAsync() {
+		writeErr(w, http.StatusConflict, "「活跃上报」正在执行，请等待完成后再试")
+		return
+	}
 	log.Printf("panel: 手动全量活跃上报已触发")
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "started": true})
 }
@@ -419,7 +443,10 @@ func (p *Panel) keepaliveAll(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotImplemented, "scheduler not available")
 		return
 	}
-	go p.cfg.Scheduler.RunKeepaliveNow()
+	if !p.cfg.Scheduler.StartKeepaliveAsync() {
+		writeErr(w, http.StatusConflict, "「全部保活」正在执行，请等待完成后再试")
+		return
+	}
 	log.Printf("panel: 手动全量保活已触发")
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "started": true})
 }
@@ -432,7 +459,10 @@ func (p *Panel) balanceAll(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotImplemented, "scheduler not available")
 		return
 	}
-	p.cfg.Scheduler.RunBalanceRefreshNow()
+	if !p.cfg.Scheduler.RunBalanceRefreshNow() {
+		writeErr(w, http.StatusConflict, "「余额刷新」正在执行，请等待完成后再试")
+		return
+	}
 	log.Printf("panel: 手动全量余额刷新完成")
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "accounts": p.cfg.Pool.List()})
 }
