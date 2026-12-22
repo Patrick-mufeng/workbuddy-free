@@ -1,7 +1,6 @@
 MIT License
 
-Copyright (c) 2026 Sliverkiss (original project: https://github.com/Sliverkiss/workbuddy2api)
-Copyright (c) 2026 linguo2625469 (this fork: https://github.com/linguo2625469/workbuddy2api-panel)
+Copyright (c) 2026 WorkBuddy Manager contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -20,3 +19,14 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+Third-party notices:
+
+- UI design tokens, shadcn/ui component layer, and the floating-dock component
+  (web/components/ui/floating-dock.tsx, web/components/common/layout/ManagementBar.tsx,
+  web/app/globals.css) are adapted from linux-do/cdk
+  (https://github.com/linux-do/cdk), Copyright (c) 2025 linux.do, MIT License.
+- Backend account-pool interaction targets workbuddy2api
+  (https://github.com/Sliverkiss/workbuddy2api).
