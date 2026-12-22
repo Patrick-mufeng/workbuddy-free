@@ -121,8 +121,8 @@
     "community": "LINUX DO 커뮤니티",
     "communityTitle": "이 프로젝트는 LINUX DO 커뮤니티에서 공개되고 논의됩니다",
     "help": "도움말",
-    "about": "WorkBuddy Manager 정보",
-    "aboutDesc": "WorkBuddy Manager는 workbuddy2api를 위한 계정 풀 관리 및 OpenAI 호환 게이트웨이로, 여러 계정의 QR 등록, 자동 출석, 키 배포, IP 제어, 사용량 통계를 지원합니다.",
+    "about": "workbuddy-free 정보",
+    "aboutDesc": "workbuddy-free는 workbuddy2api를 위한 계정 풀 관리 및 OpenAI 호환 게이트웨이로, 여러 계정의 QR 등록, 자동 출석, 키 배포, IP 제어, 사용량 통계를 지원합니다.",
     "versionFallback": " (실행 중인 버전을 가져오지 못했습니다)",
     "logout": "로그아웃",
     "logoutTitle": "로그아웃하시겠습니까?",
@@ -2452,5 +2452,8 @@
     "adminTitle": "관리 평면 출처(읽기 전용)",
     "adminHint": "관리 평면 /api 는 쿠키 세션을 쓰므로 `*` 를 허용하면 어떤 웹 페이지에도 콘솔을 넘겨주게 됩니다. 그래서 배포 시 환경 변수 WB_CORS_ORIGINS(쉼표 구분)로만 설정할 수 있습니다. 여기에는 현재 적용값을 보여줍니다.",
     "adminEmpty": "설정 안 됨(동일 출처 배포, 기본값). /api 는 패널과 같은 출처의 요청만 받습니다."
+  },
+  "brand": {
+    "subtitle": "콘솔"
   }
 }

@@ -3,13 +3,14 @@
 import {useEffect, useState} from 'react';
 import {useRouter} from 'next/navigation';
 import {motion} from 'motion/react';
-import {Bot, Loader2, LogIn} from 'lucide-react';
+import {Loader2, LogIn} from 'lucide-react';
 import {errText} from '@/lib/api';
 import {useAuth} from '@/lib/auth-context';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
 import {Label} from '@/components/ui/label';
 import {LanguageToggle} from '@/components/common/layout/LanguageToggle';
+import {BrandMark} from '@/components/common/layout/BrandMark';
 import {useT} from '@/lib/i18n/provider';
 
 export default function LoginPage() {
@@ -93,18 +94,16 @@ export default function LoginPage() {
         className="w-full max-w-sm"
       >
         <div className="mb-6 flex flex-col items-center gap-3 text-center">
-          <div className="grid h-11 w-11 place-items-center rounded-2xl bg-primary text-primary-foreground">
-            <Bot className="h-5 w-5" />
-          </div>
+          <BrandMark size={44} />
           <div className="space-y-1">
-            <h1 className="text-lg font-semibold tracking-[-0.01em]">WorkBuddy Manager</h1>
+            <h1 className="text-[23px] font-bold tracking-[-0.01em]">workbuddy-free</h1>
             <p className="text-xs text-muted-foreground">
               {t('login.subtitle')}
             </p>
           </div>
         </div>
 
-        <form onSubmit={submit} method="post" className="rounded-[24px] bg-muted p-5">
+        <form onSubmit={submit} method="post" className="wb-card p-5">
           <div className="space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="username" className="text-[11px] text-muted-foreground">
@@ -117,7 +116,7 @@ export default function LoginPage() {
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder={t('login.usernamePlaceholder')}
-                className="bg-background"
+                className="bg-muted"
               />
             </div>
             <div className="space-y-1.5">
@@ -132,7 +131,7 @@ export default function LoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder={t('login.passwordPlaceholder')}
-                className="bg-background"
+                className="bg-muted"
               />
             </div>
 

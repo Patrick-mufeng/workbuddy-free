@@ -131,7 +131,7 @@ export function PricingPanel() {
 
   if (loading && !info) {
     return (
-      <div className="flex items-center gap-2 rounded-[20px] bg-muted p-5 text-xs text-muted-foreground">
+      <div className="flex items-center gap-2 wb-card p-5 text-xs text-muted-foreground">
         <Loader2 className="h-4 w-4 animate-spin" />
         {t('common.loading')}
       </div>
@@ -140,7 +140,7 @@ export function PricingPanel() {
 
   if (error && !info) {
     return (
-      <div className="rounded-[20px] bg-muted p-5 text-xs text-muted-foreground">
+      <div className="wb-card p-5 text-xs text-muted-foreground">
         {t('state.partialFailed')}
         <Button variant="ghost" size="sm" className="ml-2 h-6 rounded-full" onClick={() => void load()}>
           <RefreshCw className="h-3.5 w-3.5" />
@@ -157,7 +157,7 @@ export function PricingPanel() {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-[20px] bg-muted p-5 text-xs leading-6">
+      <div className="wb-card p-5 text-xs leading-6">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <span className="text-sm font-medium">{t('pricing.title')}</span>
           <span className={info.is_peak_now ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}>
@@ -205,12 +205,12 @@ export function PricingPanel() {
         )}
       </div>
 
-      <div className="rounded-[20px] bg-muted p-5">
+      <div className="wb-card p-5">
         <div className="mb-3 text-sm font-medium">{t('pricing.tableTitle')}</div>
         {active && <VersionTable version={active} />}
       </div>
 
-      <div className="rounded-[20px] bg-muted p-5">
+      <div className="wb-card p-5">
         <div className="mb-2 text-sm font-medium">{t('pricing.overrideTitle')}</div>
         <p className="mb-3 text-[11px] leading-5 text-muted-foreground">{t('pricing.overrideDesc')}</p>
         <Textarea

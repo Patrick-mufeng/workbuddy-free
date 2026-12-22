@@ -1,4 +1,4 @@
-﻿# WorkBuddy Manager —— 跨机器通用自动化更新程序（Windows）
+﻿# workbuddy-free —— 跨机器通用自动化更新程序（Windows）
 param([switch]$AllowUnverified)
 $ErrorActionPreference = 'Stop'
 # 脚本住在 windows\ 子目录里：项目根（server/、web/out、.env、upstream/ 所在处）
@@ -11,7 +11,7 @@ Set-Location $root
 [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12 -bor [System.Net.SecurityProtocolType]::Tls13
 
 Write-Host "==================================================" -ForegroundColor Cyan
-Write-Host "        WorkBuddy Manager 通用自动更新程序        " -ForegroundColor Cyan
+Write-Host "        workbuddy-free 通用自动更新程序        " -ForegroundColor Cyan
 Write-Host "==================================================" -ForegroundColor Cyan
 
 # ── 1. 动态自适应探测用户下载路径（毫秒级精准定位，不搜全盘）─
@@ -670,7 +670,7 @@ if ((Test-Path $reqFile) -and $pyExe) {
 }
 
 Write-Host "==================================================" -ForegroundColor Green
-Write-Host " [SUCCESS] WorkBuddy Manager 已成功安全更新至 $latestVer " -ForegroundColor Green
+Write-Host " [SUCCESS] workbuddy-free 已成功安全更新至 $latestVer " -ForegroundColor Green
 Write-Host "==================================================" -ForegroundColor Green
 Write-Host "[INFO] 个人配置（.env、账号授权、数据库历史）完好无损。" -ForegroundColor White
 

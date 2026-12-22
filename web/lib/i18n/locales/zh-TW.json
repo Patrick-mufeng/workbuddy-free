@@ -121,8 +121,8 @@
     "community": "LINUX DO 社群",
     "communityTitle": "本專案在 LINUX DO 社群發布與交流",
     "help": "說明",
-    "about": "關於 WorkBuddy Manager",
-    "aboutDesc": "WorkBuddy Manager 是為 workbuddy2api 打造的帳號池管理與 OpenAI 相容閘道，支援多帳號掃碼納管、自動簽到、金鑰派發、IP 管控與用量統計。",
+    "about": "關於 workbuddy-free",
+    "aboutDesc": "workbuddy-free 是為 workbuddy2api 打造的帳號池管理與 OpenAI 相容閘道，支援多帳號掃碼納管、自動簽到、金鑰派發、IP 管控與用量統計。",
     "versionFallback": "（未取得執行版本）",
     "logout": "登出",
     "logoutTitle": "確定要登出嗎？",
@@ -2452,5 +2452,8 @@
     "adminTitle": "管理面來源（唯讀）",
     "adminHint": "管理面 /api 用 Cookie 工作階段，允許 `*` 等於把主控台交給任何網頁，所以只能在部署時用環境變數 WB_CORS_ORIGINS 設定（逗號分隔）。這裡顯示目前生效值。",
     "adminEmpty": "未設定（同源部署，預設）。/api 只接受與面板同源的請求。"
+  },
+  "brand": {
+    "subtitle": "控制台"
   }
 }

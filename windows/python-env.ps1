@@ -1,4 +1,4 @@
-﻿# WorkBuddy Manager —— Python 解释器解析（供其他脚本 dot-source 使用）
+﻿# workbuddy-free —— Python 解释器解析（供其他脚本 dot-source 使用）
 # 预置运行时（.runtime\python，随安装包分发）优先；uv 建的虚拟环境（.venv）兜底。
 
 # 禁止用户级 site-packages 覆盖预置运行时的依赖（issue #268）：

@@ -121,8 +121,8 @@
     "community": "LINUX DO 社区",
     "communityTitle": "本项目在 LINUX DO 社区发布与交流",
     "help": "帮助",
-    "about": "关于 WorkBuddy Manager",
-    "aboutDesc": "WorkBuddy Manager 是为 workbuddy2api 打造的账号池管理与 OpenAI 兼容反代网关，支持多账号扫码纳管、自动签到、密钥分发、IP 管控与用量统计。",
+    "about": "关于 workbuddy-free",
+    "aboutDesc": "workbuddy-free 是为 workbuddy2api 打造的账号池管理与 OpenAI 兼容反代网关，支持多账号扫码纳管、自动签到、密钥分发、IP 管控与用量统计。",
     "versionFallback": "（未取到运行版本）",
     "logout": "退出登录",
     "logoutTitle": "确认退出登录？",
@@ -2207,5 +2207,8 @@
     "adminTitle": "管理面来源（只读）",
     "adminHint": "管理面 /api 用 Cookie 会话，允许 `*` 等于把控制台交给任何网页，所以只能在部署时用环境变量 WB_CORS_ORIGINS 配置（逗号分隔）。这里显示当前生效值。",
     "adminEmpty": "未配置（同源部署，默认）。/api 只接受与面板同源的请求。"
+  },
+  "brand": {
+    "subtitle": "控制台"
   }
 }

@@ -37,7 +37,9 @@ _SCRIPT = _WEB / 'lib' / 'command-palette.test.mjs'
 _PURE = _WEB / 'lib' / 'command-palette.ts'
 _COMPONENT = _WEB / 'components' / 'common' / 'layout' / 'CommandPalette.tsx'
 _LAYOUT = _MAIN / 'layout.tsx'
-_BAR = _WEB / 'components' / 'common' / 'layout' / 'ManagementBar.tsx'
+_SIDEBAR = _WEB / 'lib' / 'sidebar-nav.ts'
+_GLOBAL_CONTROLS = _WEB / 'components' / 'common' / 'layout' / 'GlobalControls.tsx'
+_PAGE_HEADER = _WEB / 'components' / 'common' / 'layout' / 'PageHeader.tsx'
 _SECTION_NAV = _WEB / 'lib' / 'section-nav.ts'
 _SETTINGS_TABS = _WEB / 'lib' / 'settings-tabs.ts'
 _VERIFY = _ROOT / 'dev' / 'verify_state_honesty.mjs'
@@ -112,15 +114,10 @@ def _palette_entries() -> list[tuple[str, str, str, str]]:
 
 
 def _dock_entries() -> list[tuple[str, str]]:
-    """底栏里的 `(href, 标签键)`。动作项没有 href，天然不会进来。
-
-    正则里那条 `.*?` 是**非贪婪**的，所以它停在同一个条目的 `href:` 上，不会跨到
-    下一项。动作项（快速添加 / 个人信息）因此天然落空——它们后面没有 `href:`。
-    个人信息那一项里有一个 `<Link href="/settings">`，但那是 JSX 的双引号，
-    匹配不到 `href:\\s*'`。
-    """
-    return [(href, key) for key, href in
-            _DOCK_ENTRY_RE.findall(_block(_BAR, 'const dockItems = [', '\n  ];'))]
+    """侧栏主导航里的 `(href, 标签键)`（解析 `sidebar-nav.ts` 的 SIDEBAR_NAV）。"""
+    block = _block(_SIDEBAR, 'export const SIDEBAR_NAV', '\n];')
+    return [(href, key) for href, key in
+            re.findall(r"href:\s*'([^']+)',\s*labelKey:\s*'([^']+)'", block, re.S)]
 
 
 def _section_entries() -> list[tuple[str, str]]:
@@ -187,8 +184,8 @@ class CommandPaletteInvariantTest(unittest.TestCase):
         # 解析失效 → 下面的断言会「一条都没查到」而静默通过。先钉住形状。
         self.assertEqual(
             len(self.dock), 9,
-            f'从 ManagementBar 里解析出 {len(self.dock)} 个底栏目的地（期望 9）：{self.dock} —— '
-            '`dockItems` 的写法变了？解析失效会让本类的交叉核对全部空转。',
+            f'从 sidebar-nav.ts 里解析出 {len(self.dock)} 个导航目的地（期望 9）：{self.dock} —— '
+            '`SIDEBAR_NAV` 的写法变了？解析失效会让本类的交叉核对全部空转。',
         )
         self.assertEqual(
             len(self.sections), 6,
@@ -346,17 +343,20 @@ class CommandPaletteInvariantTest(unittest.TestCase):
         )
 
     def test_component_is_mounted_globally_and_once(self) -> None:
-        """面板挂在 `(main)` 外壳里，且**只挂一次**。
+        """面板挂在 GlobalControls（所有页面的 PageHeader 都渲染它）里，且**只挂一次**。
 
-        挂在某一页里的话，其它页按 ⌘K 毫无反应；挂两次会让快捷键的开关互相抵消
-        （按一下开、再按一下被另一份关掉，看起来像快捷键坏了）。
+        挂在某一页里的话，其它页按 ⌘K 毫无反应；挂两次会让快捷键的开关互相抵消。
         """
-        code = _code(_LAYOUT)
+        code = _code(_GLOBAL_CONTROLS)
         uses = code.count('<CommandPalette')
         self.assertEqual(
             uses, 1,
-            f'(main) 外壳里出现了 {uses} 次 <CommandPalette />。'
+            f'GlobalControls 里出现了 {uses} 次 <CommandPalette />。'
             '它必须在每一页都能按得出来，且只挂一份（两份会让快捷键开关互相抵消）。',
+        )
+        self.assertEqual(
+            _code(_PAGE_HEADER).count('<GlobalControls'), 1,
+            'PageHeader 没有渲染（或重复渲染）GlobalControls，命令面板不会出现在页面上。',
         )
 
     def test_component_delegates_matching_to_the_module(self) -> None:

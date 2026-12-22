@@ -1,5 +1,5 @@
 @echo off
-REM WorkBuddy Manager - double-click to start (Windows).
+REM workbuddy-free - double-click to start (Windows).
 REM Runs in the foreground; closing this window stops the service.
 REM
 REM KEEP THIS FILE ASCII-ONLY: cmd.exe parses batch files using the system ANSI

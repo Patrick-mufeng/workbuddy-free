@@ -247,7 +247,7 @@ export default function RedPacketsPage() {
 
       {/* 创建表单 */}
       {formOpen && isAdmin && (
-        <section className="rounded-[20px] bg-muted px-3.5 py-3">
+        <section className="wb-card px-3.5 py-3">
           <div className="mb-2.5 text-sm font-medium">{t('redPacket.formTitle')}</div>
           <div className="grid grid-cols-1 gap-1.5 xl:grid-cols-2">
             <div className="flex items-center justify-between gap-3 rounded-2xl bg-background/60 px-3 py-2">
@@ -321,7 +321,7 @@ export default function RedPacketsPage() {
 
       {/* 创建结果 —— 明文 key 只此一次 */}
       {created && (
-        <section className="rounded-[20px] border border-amber-500/40 bg-amber-500/5 px-3.5 py-3">
+        <section className="rounded-[14px] border border-amber-500/40 bg-amber-500/5 px-3.5 py-3">
           <div className="mb-1 text-sm font-medium">
             {t('redPacket.resultTitle', {n: created.keys.length})}
           </div>
@@ -383,7 +383,7 @@ export default function RedPacketsPage() {
 
       {/* 列表。走到这里 `list` 一定已经取到了（首屏守卫已在上方返回），
           `?? []` 只是给类型收窄用，不会真的落空。 */}
-      <section className="overflow-hidden rounded-[20px] bg-muted">
+      <section className="overflow-hidden wb-card">
         {rows.length === 0 ? (
           <EmptyState
             icon={Gift}
@@ -557,7 +557,7 @@ export default function RedPacketsPage() {
  */
 function RedPacketsSkeleton() {
   return (
-    <section className="overflow-hidden rounded-[20px] bg-muted">
+    <section className="overflow-hidden wb-card">
       <div className="flex items-center gap-4 border-b border-border/60 px-4 py-3">
         {Array.from({length: 4}, (_, i) => (
           <SkeletonBar key={i} className="h-3 w-16" />

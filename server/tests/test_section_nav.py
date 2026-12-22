@@ -37,8 +37,8 @@ _MAIN = _WEB / 'app' / '(main)'
 _SCRIPT = _WEB / 'lib' / 'section-nav.test.mjs'
 _PURE = _WEB / 'lib' / 'section-nav.ts'
 _TABS = _WEB / 'components' / 'common' / 'layout' / 'PageSectionTabs.tsx'
-_BAR = _WEB / 'components' / 'common' / 'layout' / 'ManagementBar.tsx'
-_DOCK_FIXTURE = _WEB / 'lib' / 'dock-groups.test.mjs'
+_SIDEBAR = _WEB / 'lib' / 'sidebar-nav.ts'
+_SIDEBAR_FIXTURE = _WEB / 'lib' / 'sidebar-nav.test.mjs'
 _LOCALES = _WEB / 'lib' / 'i18n' / 'locales'
 
 _NODE = shutil.which('node')
@@ -99,10 +99,10 @@ def _section_nav() -> dict[str, list[tuple[str, str, str, str]]]:
 
 
 def _dock_hrefs() -> list[str]:
-    """`const dockItems = [ ... ]` 里出现的 `href: '...'`（动作项没有 href）。"""
-    code = _code(_BAR)
-    start = code.index('const dockItems = [')
-    end = code.index('\n  ];', start)
+    """`SIDEBAR_NAV` 里出现的 `href: '...'`（左侧主导航目的地）。"""
+    code = _code(_SIDEBAR)
+    start = code.index('export const SIDEBAR_NAV')
+    end = code.index('\n];', start)
     return re.findall(r"href:\s*'([^']+)'", code[start:end])
 
 
@@ -351,25 +351,13 @@ class SectionNavInvariantTest(unittest.TestCase):
             '二级导航整排消失（本地 BASE_PATH 为空串，测不出来）。',
         )
 
-    def test_dock_groups_fixture_matches_the_real_dock(self) -> None:
-        """`dock-groups.test.mjs` 里那份「照着 ManagementBar 的口径」的副本要跟着改。
-
-        那份副本是**手写**的（`dock-groups.ts` 是纯函数，测试得给它一份输入），
-        而它上面写着「照着 ManagementBar 的口径」。这一批改底栏时先漏了它，
-        表现是那条 Node 测试报「运营组应当 6 项、实际 3 项」——如果没人跑它，
-        这份副本就会一直躺在那儿，声称底栏还是 11 项。
-
-        判据取「被吸收的那几项不在副本里」：副本**必须**跟着收敛。
-        """
-        fixture = _DOCK_FIXTURE.read_text(encoding='utf-8')
-        absorbed = [item[0] for items in self.nav.values() for item in items[1:]]
-        stale = [k for k in absorbed if f"item('{k}'," in fixture]
-        self.assertEqual(
-            stale, [],
-            'web/lib/dock-groups.test.mjs 的「真实底栏」副本里仍然有这些已被吸收的项：'
-            + '、'.join(stale) + ' —— 那份副本声称自己「照着 ManagementBar 的口径」，'
-            '不同步就是在说谎。',
-        )
+    def test_sidebar_fixture_imports_the_real_module(self) -> None:
+        """侧栏导航的行为测试必须 import 真实模块，不得手抄一份假清单。"""
+        fixture = _SIDEBAR_FIXTURE.read_text(encoding='utf-8')
+        self.assertIn("from './sidebar-nav.ts'", fixture)
+        self.assertIn('SIDEBAR_NAV', fixture)
+        self.assertNotIn('const SIDEBAR_NAV', fixture,
+                         'sidebar-nav.test.mjs 不应手抄一份导航清单，必须 import 真实模块')
 
     def test_label_keys_exist_in_all_locales(self) -> None:
         """导航标签用的 i18n 键必须在**每个**语言包里都存在。

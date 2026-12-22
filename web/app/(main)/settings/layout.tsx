@@ -1241,7 +1241,7 @@ export default function SettingsLayout({children}: {children: React.ReactNode}) 
               而下面那批字段描述的是**默认上游自身**的配置。 */}
           <UpstreamEndpoints />
           {upstreamError && (
-            <div className="flex items-start gap-2.5 rounded-[20px] border border-amber-500/30 bg-amber-500/10 p-4">
+            <div className="flex items-start gap-2.5 rounded-[14px] border border-amber-500/30 bg-amber-500/10 p-4">
               <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
               <div className="space-y-1">
                 <div className="text-xs font-medium">{t('settings.cfgUnreadable')}</div>
@@ -1255,7 +1255,7 @@ export default function SettingsLayout({children}: {children: React.ReactNode}) 
 
           {/* 账号池概况 */}
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-            <div className="rounded-[20px] bg-muted px-3.5 py-3">
+            <div className="wb-card px-3.5 py-3">
               <div className="mb-2 text-sm font-medium">{t('settings.serviceInfo')}</div>
               <div className="space-y-1.5 text-xs">
                 {([
@@ -1296,7 +1296,7 @@ export default function SettingsLayout({children}: {children: React.ReactNode}) 
               )}
             </div>
 
-            <div className="rounded-[20px] bg-muted px-3.5 py-3 lg:col-span-2">
+            <div className="wb-card px-3.5 py-3 lg:col-span-2">
               <div className="mb-2 flex items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2">
                   <div className="text-sm font-medium">{t('settings.modelsTitle')}</div>
@@ -1372,7 +1372,7 @@ export default function SettingsLayout({children}: {children: React.ReactNode}) 
           {/* 界面偏好：下面那些卡片都是**上游配置**（每条对应 config.json 的一个段、
               有保存按钮）；这一张只决定界面怎么摆，存在浏览器本地、改完立即生效，
               所以既没有保存按钮也不受「上游不可用」影响。 */}
-          <div className="rounded-[20px] bg-muted px-3.5 py-3">
+          <div className="wb-card px-3.5 py-3">
             <div className="mb-2.5">
               <div className="text-sm font-medium">{t('settings.displayTitle')}</div>
               <RichText className="text-[11px] text-muted-foreground" text={t('settings.displayDesc')} />
@@ -1397,7 +1397,7 @@ export default function SettingsLayout({children}: {children: React.ReactNode}) 
           </div>
 
           {/* 定时任务与错峰设置已整合至「账号 → 任务」：避免两处配置割裂 */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] bg-muted px-3.5 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 wb-card px-3.5 py-3">
             <div className="min-w-0 flex-1 space-y-0.5">
               <div className="flex items-center gap-1.5 text-sm font-medium">
                 <CalendarClock className="h-4 w-4 shrink-0 text-muted-foreground" />
@@ -1419,7 +1419,7 @@ export default function SettingsLayout({children}: {children: React.ReactNode}) 
           {GROUPS.map((g) => {
             const dirty = isDirty(g.id);
             return (
-              <div key={g.id} className="rounded-[20px] bg-muted px-3.5 py-3">
+              <div key={g.id} className="wb-card px-3.5 py-3">
                 <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div className="text-sm font-medium">{tp(g.title)}</div>
@@ -1574,7 +1574,7 @@ export default function SettingsLayout({children}: {children: React.ReactNode}) 
           })}
 
           {/* Redis / Upstash 持久化 */}
-          <div className="rounded-[20px] bg-muted p-4">
+          <div className="wb-card p-4">
             <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div className="flex items-center gap-2 text-sm font-medium">
@@ -1699,7 +1699,7 @@ export default function SettingsLayout({children}: {children: React.ReactNode}) 
           </div>
 
           {/* 高级模式：直接编辑 JSON */}
-          <div className="rounded-[20px] bg-muted p-4">
+          <div className="wb-card p-4">
             <button
               type="button"
               onClick={() => setAdvanced((v) => !v)}
@@ -1874,7 +1874,7 @@ export default function SettingsLayout({children}: {children: React.ReactNode}) 
               下半句——「这些模型用起来值多少钱」。单开一个 Tab 会改动导航清单
               （项目把它钉死为 10 项，改数量要同步路线图与 CHANGELOG），不值得。 */}
           <PricingPanel />
-          <div className="rounded-[20px] bg-muted p-4">
+          <div className="wb-card p-4">
             <div className="mb-1 text-sm font-medium">{t('settings.mapNewAlias')}</div>
             <div className="mb-3 text-[11px] text-muted-foreground">
               <RichText text={t('settings.mapNewAliasDesc')} />
@@ -1912,7 +1912,7 @@ export default function SettingsLayout({children}: {children: React.ReactNode}) 
             </div>
           </div>
 
-          <div className="overflow-hidden rounded-[20px] bg-muted">
+          <div className="overflow-hidden wb-card">
             <Table>
               <TableHeader>
                 <TableRow className="border-b border-border/60 hover:bg-transparent">
@@ -1969,7 +1969,7 @@ export default function SettingsLayout({children}: {children: React.ReactNode}) 
         {/* ═══ 管理用户 ═══ */}
         <TabsContent value="users" className="mt-4 space-y-4">
           {isAdmin && (
-            <div className="rounded-[20px] bg-muted p-4">
+            <div className="wb-card p-4">
               <div className="mb-1 text-sm font-medium">{t('settings.usersNew')}</div>
               <div className="mb-3 text-[11px] text-muted-foreground">
                 {t('settings.usersNewDesc')}
@@ -2021,7 +2021,7 @@ export default function SettingsLayout({children}: {children: React.ReactNode}) 
             </div>
           )}
 
-          <div className="overflow-hidden rounded-[20px] bg-muted">
+          <div className="overflow-hidden wb-card">
             <Table>
               <TableHeader>
                 <TableRow className="border-b border-border/60 hover:bg-transparent">
@@ -2135,10 +2135,10 @@ export default function SettingsLayout({children}: {children: React.ReactNode}) 
 
         {/* ═══ 关于 ═══ */}
         <TabsContent value="about" className="mt-4">
-          <div className="rounded-[20px] bg-muted p-5 text-xs leading-6 text-muted-foreground">
-            <div className="mb-2 flex items-center gap-2 text-sm font-medium text-foreground">
+          <div className="wb-card p-5 text-xs leading-6 text-muted-foreground">
+            <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-foreground">
               <SettingsIcon className="h-4 w-4" />
-              WorkBuddy Manager
+              workbuddy-free
             </div>
             <p>
               {t('settings.aboutDesc')}
@@ -2174,7 +2174,7 @@ function SettingsSkeleton() {
     <>
       <SkeletonBar className="h-9 w-72 max-w-full rounded-full" />
 
-      <div className="rounded-[20px] bg-muted p-4">
+      <div className="wb-card p-4">
         <SkeletonBar className="mb-4 h-3.5 w-24" />
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {Array.from({length: 8}, (_, i) => (
@@ -2183,7 +2183,7 @@ function SettingsSkeleton() {
         </div>
       </div>
 
-      <div className="rounded-[20px] bg-muted p-4">
+      <div className="wb-card p-4">
         <SkeletonBar className="mb-4 h-3.5 w-32" />
         <div className="space-y-3">
           {Array.from({length: 6}, (_, i) => (

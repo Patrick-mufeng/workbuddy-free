@@ -276,7 +276,7 @@ export function ProxyPanel() {
 
   if (!isAdmin) {
     return (
-      <div className="rounded-[20px] bg-muted p-8 text-center text-sm">
+      <div className="wb-card p-8 text-center text-sm">
         <div className="font-medium">{t('settings.proxyAdminRequired')}</div>
         <div className="mx-auto mt-2 max-w-[38rem] text-xs text-muted-foreground">
           {t('settings.proxyAdminRequiredDesc')}
@@ -312,7 +312,7 @@ export function ProxyPanel() {
   return (
     <div className="space-y-4">
       {showChatScopeWarn && (
-        <div className="rounded-[20px] border border-amber-500/30 bg-amber-500/10 p-4 text-xs leading-5 text-amber-700 dark:text-amber-300">
+        <div className="rounded-[14px] border border-amber-500/30 bg-amber-500/10 p-4 text-xs leading-5 text-amber-700 dark:text-amber-300">
           <div className="mb-1 flex items-center gap-1.5 font-medium">
             <Globe className="h-3.5 w-3.5" />
             {t('settings.proxyChatScopeTitle')}
@@ -321,7 +321,7 @@ export function ProxyPanel() {
         </div>
       )}
       {/* ── 池配置 + 线路表 ── */}
-      <div className="rounded-[20px] bg-muted p-4">
+      <div className="wb-card p-4">
         <div className="mb-3 flex flex-wrap items-center gap-3">
           <span className="text-sm font-medium">{t('settings.proxyRoutesTitle')}</span>
           {pool && (
@@ -556,7 +556,7 @@ export function ProxyPanel() {
       </div>
 
       {/* ── 全局上游代理（池不可用时的兜底）── */}
-      <div className="rounded-[20px] bg-muted p-4">
+      <div className="wb-card p-4">
         <div className="mb-1 flex items-center gap-2">
           <span className="text-sm font-medium">{t('settings.proxyGlobalTitle')}</span>
           <Switch checked={globalForm.enabled}
@@ -602,7 +602,7 @@ export function ProxyPanel() {
       </div>
 
       {/* ── 更新下载代理 ── */}
-      <div className="rounded-[20px] bg-muted p-4">
+      <div className="wb-card p-4">
         <div className="mb-1 text-sm font-medium">{t('settings.proxyUpdateTitle')}</div>
         <div className="mb-3 text-[11px] leading-4 text-muted-foreground">
           <RichText text={t('settings.proxyUpdateDesc')} />
@@ -624,7 +624,7 @@ export function ProxyPanel() {
       </div>
 
       {/* ── 说明 ── */}
-      <div className="rounded-[20px] bg-muted p-4 text-[11px] leading-5 text-muted-foreground">
+      <div className="wb-card p-4 text-[11px] leading-5 text-muted-foreground">
         <RichText text={t('settings.proxyScopeNote')} />
       </div>
 

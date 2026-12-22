@@ -1,6 +1,6 @@
 <div align="center">
 
-# WorkBuddy Manager
+# workbuddy-free
 
 **Management console for Tencent CodeBuddy account pools · OpenAI-compatible gateway**
 

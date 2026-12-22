@@ -344,7 +344,7 @@ export function UpdatePanel() {
         <LoadError message={t('updatePanel.loadFailed')} onRetry={load} />
       )}
       {/* 当前版本 */}
-      <div className="rounded-[20px] bg-muted p-4">
+      <div className="wb-card p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-sm font-medium">
             <Server className="h-4 w-4" />
@@ -422,7 +422,7 @@ export function UpdatePanel() {
 
       {/* 新版本提醒 */}
       {check?.has_any && !status?.running && (
-        <div className="rounded-[20px] border border-blue-500/40 bg-blue-500/10 p-4">
+        <div className="rounded-[14px] border border-blue-500/40 bg-blue-500/10 p-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex items-start gap-2.5">
               <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-blue-500" />
@@ -509,7 +509,7 @@ export function UpdatePanel() {
 
       {check && !check.manager.has_update && check.manager.upstream_changed
         && !status?.running && (
-        <div className="flex items-start gap-2 rounded-[20px] border border-amber-500/30 bg-amber-500/10 px-4 py-3">
+        <div className="flex items-start gap-2 rounded-[14px] border border-amber-500/30 bg-amber-500/10 px-4 py-3">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
           <span className="text-[11px] leading-4 text-muted-foreground">
             {t('updatePanel.upstreamOnlyChanged')}
@@ -519,7 +519,7 @@ export function UpdatePanel() {
 
       {/* GitHub Token（issue #205）：未认证 60 次/小时/IP，共享出口很容易被限流 */}
       {isAdmin && (
-        <div className="rounded-[20px] bg-muted p-4">
+        <div className="wb-card p-4">
           <div className="mb-1 text-xs font-medium">{t('updatePanel.ghTitle')}</div>
           <div className="mb-2 text-[11px] leading-4 text-muted-foreground">
             <RichText text={t('updatePanel.ghDesc')} />
@@ -560,7 +560,7 @@ export function UpdatePanel() {
 
       {/* GitHub 镜像（issue #216）：国内机器直连 GitHub 超时时用它加速 */}
       {isAdmin && (
-        <div className="rounded-[20px] bg-muted p-4">
+        <div className="wb-card p-4">
           <div className="mb-1 text-xs font-medium">{t('updatePanel.mirrorTitle')}</div>
           <div className="mb-2 text-[11px] leading-4 text-muted-foreground">
             <RichText text={t('updatePanel.mirrorDesc')} />
@@ -616,7 +616,7 @@ export function UpdatePanel() {
 
       {/* 自动更新：定时检测，只在时间窗内自动执行一键更新（默认关闭） */}
       {isAdmin && autoForm && (
-        <div className="rounded-[20px] bg-muted p-4">
+        <div className="wb-card p-4">
           <div className="flex items-center justify-between gap-4">
             <div>
               <div className="flex items-center gap-1.5 text-xs font-medium">
@@ -722,7 +722,7 @@ export function UpdatePanel() {
 
       {/* 本次检测失败、值来自上次成功结果：必须说明，不能让人以为「已经是最新」 */}
       {check && check.manager.error && !status?.running && (
-        <div className="flex items-start gap-2 rounded-[20px] border border-amber-500/30 bg-amber-500/10 px-4 py-3">
+        <div className="flex items-start gap-2 rounded-[14px] border border-amber-500/30 bg-amber-500/10 px-4 py-3">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
           <div className="min-w-0 space-y-1 text-[11px] leading-4">
             <div className="font-medium">{t('updatePanel.checkFailed')}</div>
@@ -742,7 +742,7 @@ export function UpdatePanel() {
 
       {check && !check.has_any && !check.manager.upstream_changed
         && !check.manager.error && !status?.running && (
-        <div className="flex items-center gap-2 rounded-[20px] border border-emerald-500/30 bg-emerald-500/10 px-4 py-3">
+        <div className="flex items-center gap-2 rounded-[14px] border border-emerald-500/30 bg-emerald-500/10 px-4 py-3">
           <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-500" />
           <span className="text-xs">{t('updatePanel.allUpToDate')}</span>
           {check.checked_at > 0 && (
@@ -755,7 +755,7 @@ export function UpdatePanel() {
 
       {/* 更新状态 */}
       {status?.running && (
-        <div className="flex items-start gap-2.5 rounded-[20px] border border-blue-500/30 bg-blue-500/10 p-4">
+        <div className="flex items-start gap-2.5 rounded-[14px] border border-blue-500/30 bg-blue-500/10 p-4">
           <Loader2 className="mt-0.5 h-4 w-4 shrink-0 animate-spin text-blue-500" />
           <div className="min-w-0 flex-1 space-y-1">
             <div className="text-xs font-medium">
@@ -771,7 +771,7 @@ export function UpdatePanel() {
       {done && (
         <div
           className={
-            'flex items-start gap-2.5 rounded-[20px] border p-4 ' +
+            'flex items-start gap-2.5 rounded-[14px] border p-4 ' +
             (status?.ok
               ? 'border-emerald-500/30 bg-emerald-500/10'
               : 'border-red-500/30 bg-red-500/10')
@@ -808,7 +808,7 @@ export function UpdatePanel() {
       )}
 
       {status && status.updater_found === false && (
-        <div className="flex items-start gap-2.5 rounded-[20px] border border-amber-500/30 bg-amber-500/10 p-4">
+        <div className="flex items-start gap-2.5 rounded-[14px] border border-amber-500/30 bg-amber-500/10 p-4">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
           <div className="space-y-1">
             <div className="text-xs font-medium">{t('updatePanel.updaterMissing')}</div>
@@ -820,7 +820,7 @@ export function UpdatePanel() {
       )}
 
       {/* 更新操作 */}
-      <div className="rounded-[20px] bg-muted p-4">
+      <div className="wb-card p-4">
         <div className="mb-1 text-sm font-medium">{t('updatePanel.oneClickUpdate')}</div>
         <div className="mb-3 text-[11px] leading-4 text-muted-foreground">
           {t('updatePanel.oneClickUpdateDesc')}
@@ -877,7 +877,7 @@ export function UpdatePanel() {
 
       {/* 离线升级包（issue #153）：内网 / 拿不到 GitHub 的机器，从别处下载发布包上传 */}
       {isAdmin && (
-        <div className="rounded-[20px] bg-muted p-4">
+        <div className="wb-card p-4">
           <div className="mb-1 flex flex-wrap items-center gap-2 text-sm font-medium">
             <Upload className="h-4 w-4" />
             {t('updatePanel.pkgTitle')}
@@ -963,7 +963,7 @@ export function UpdatePanel() {
       {/* 日志。**没有可看的内容时不渲染这块**（issue #105：一次失败会长期驻留，
           清掉记录后这里还应整块消失，而不是永远挂着一个空框）。 */}
       {(logText || running || hasResult) && (
-        <div className="rounded-[20px] bg-muted p-4">
+        <div className="wb-card p-4">
           <div className="mb-2 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-sm font-medium">
               <Terminal className="h-4 w-4" />

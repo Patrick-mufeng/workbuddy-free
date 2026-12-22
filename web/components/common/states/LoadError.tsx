@@ -60,7 +60,7 @@ export function LoadError({
   return (
     <div
       role="alert"
-      className="flex flex-col items-center justify-center gap-3 rounded-[20px] bg-muted px-6 py-16 text-center"
+      className="flex flex-col items-center justify-center gap-3 wb-card px-6 py-16 text-center"
     >
       <div className="grid h-12 w-12 place-items-center rounded-full bg-amber-500/15">
         <TriangleAlert className="h-5 w-5 text-amber-600 dark:text-amber-400" />

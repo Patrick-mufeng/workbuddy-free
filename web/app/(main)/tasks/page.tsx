@@ -394,7 +394,7 @@ export default function TasksPage() {
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div
           className={
-            'flex h-[calc(100dvh-200px)] min-h-[320px] flex-col overflow-hidden rounded-[20px] bg-muted ' +
+            'flex h-[calc(100dvh-200px)] min-h-[320px] flex-col overflow-hidden wb-card ' +
             (mobileTab === 'checkin' ? '' : 'hidden ') +
             'md:h-[470px] md:flex'
           }
@@ -545,7 +545,7 @@ export default function TasksPage() {
 
         <div
           className={
-            'flex h-[calc(100dvh-200px)] min-h-[320px] flex-col overflow-hidden rounded-[20px] bg-muted ' +
+            'flex h-[calc(100dvh-200px)] min-h-[320px] flex-col overflow-hidden wb-card ' +
             (mobileTab === 'raw' ? '' : 'hidden ') +
             'md:h-[470px] md:flex'
           }
@@ -592,7 +592,7 @@ export default function TasksPage() {
       {/* 固定高度：内层 flex-1 才受约束（没有高度时它只会跟着内容一起变长） */}
       <section
         className={
-          'flex h-[calc(100dvh-200px)] min-h-[320px] flex-col overflow-hidden rounded-[20px] bg-muted ' +
+          'flex h-[calc(100dvh-200px)] min-h-[320px] flex-col overflow-hidden wb-card ' +
           (mobileTab === 'tasks' ? '' : 'hidden ') +
           'md:h-[560px] md:flex'
         }
@@ -842,7 +842,7 @@ function TasksSkeleton() {
     <>
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {[0, 1].map((i) => (
-          <div key={i} className="flex h-[320px] flex-col rounded-[20px] bg-muted p-4 md:h-[470px]">
+          <div key={i} className="flex h-[320px] flex-col wb-card p-4 md:h-[470px]">
             <SkeletonBar className="mb-4 h-3.5 w-24" />
             <div className="space-y-2.5">
               {Array.from({length: 6}, (_, j) => (
@@ -853,7 +853,7 @@ function TasksSkeleton() {
         ))}
       </section>
 
-      <section className="flex h-[320px] flex-col rounded-[20px] bg-muted p-4 md:h-[560px]">
+      <section className="flex h-[320px] flex-col wb-card p-4 md:h-[560px]">
         <SkeletonBar className="mb-4 h-3.5 w-32" />
         <div className="space-y-2.5">
           {Array.from({length: 9}, (_, j) => (

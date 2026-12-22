@@ -1,4 +1,4 @@
-﻿# WorkBuddy Manager —— 启动前环境准备（Windows / PowerShell）
+﻿# workbuddy-free —— 启动前环境准备（Windows / PowerShell）
 # 幂等：已就绪的步骤直接跳过。start.ps1 与桌面启动器在启动前都会调用本脚本。
 $ErrorActionPreference = 'Stop'
 # 脚本住在 windows\ 子目录里：项目根（server/、web/out、.env、upstream/ 所在处）

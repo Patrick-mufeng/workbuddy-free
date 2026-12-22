@@ -107,7 +107,7 @@ export function DatabaseMaintenancePanel() {
 
   if (loading) {
     return (
-      <div className="rounded-[20px] bg-muted p-5 text-sm text-muted-foreground">
+      <div className="wb-card p-5 text-sm text-muted-foreground">
         {t('dbMaintenance.loading')}
       </div>
     );
@@ -115,7 +115,7 @@ export function DatabaseMaintenancePanel() {
 
   if (loadError || !status) {
     return (
-      <div className="rounded-[20px] bg-muted p-5">
+      <div className="wb-card p-5">
         <div className="text-sm text-muted-foreground">{t('dbMaintenance.loadFailed')}</div>
         <Button variant="outline" size="sm" className="mt-3" onClick={() => void load()}>
           {t('state.retry')}
@@ -130,7 +130,7 @@ export function DatabaseMaintenancePanel() {
   return (
     <div className="space-y-4">
       {/* ── 说明 ── */}
-      <div className="rounded-[20px] bg-muted p-5">
+      <div className="wb-card p-5">
         <div className="mb-2 flex items-center gap-2 text-sm font-medium text-foreground">
           <Database className="h-4 w-4" />
           {t('dbMaintenance.title')}
@@ -141,7 +141,7 @@ export function DatabaseMaintenancePanel() {
       </div>
 
       {/* ── 当前状态 ── */}
-      <div className="rounded-[20px] border border-border p-5">
+      <div className="wb-card-flat p-5">
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="flex items-center gap-3 rounded-2xl bg-muted p-3">
             <HardDrive className="h-4 w-4 text-muted-foreground" />

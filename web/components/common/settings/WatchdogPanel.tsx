@@ -77,7 +77,7 @@ function Card({
   children: React.ReactNode;
 }) {
   return (
-    <div className="rounded-[20px] border border-border p-5">
+    <div className="wb-card-flat p-5">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-sm font-medium">
           {icon}
@@ -338,21 +338,21 @@ export function WatchdogPanel() {
 
   if (!isAdmin) {
     return (
-      <div className="rounded-[20px] bg-muted p-5 text-sm text-muted-foreground">
+      <div className="wb-card p-5 text-sm text-muted-foreground">
         {t('watchdog.adminOnly')}
       </div>
     );
   }
   if (loading) {
     return (
-      <div className="rounded-[20px] bg-muted p-5 text-sm text-muted-foreground">
+      <div className="wb-card p-5 text-sm text-muted-foreground">
         {t('common.loading')}
       </div>
     );
   }
   if (loadError || !form) {
     return (
-      <div className="rounded-[20px] bg-muted p-5">
+      <div className="wb-card p-5">
         <div className="text-sm text-muted-foreground">{t('watchdog.loadFailed')}</div>
         <Button variant="outline" size="sm" className="mt-3" onClick={() => void load()}>
           {t('state.retry')}
@@ -377,7 +377,7 @@ export function WatchdogPanel() {
   return (
     <div className="space-y-4">
       {/* ── 说明 ── */}
-      <div className="rounded-[20px] bg-muted p-5">
+      <div className="wb-card p-5">
         <div className="mb-2 flex items-center gap-2 text-sm font-medium text-foreground">
           <Radar className="h-4 w-4" />
           {t('watchdog.title')}

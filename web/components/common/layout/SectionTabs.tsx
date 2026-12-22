@@ -63,7 +63,7 @@ export function SectionTabs({
                 'inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-medium transition-[background-color,color,box-shadow]',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
                 isActive ?
-                  'bg-white text-foreground shadow-sm dark:bg-white/[0.08]' :
+                  'bg-card text-[var(--teal-ink)] shadow-[var(--wb-shadow)]' :
                   'hover:text-foreground',
             )}
           >

@@ -26,7 +26,7 @@ _SCRIPT = _WEB / 'lib' / 'tap.test.mjs'
 _PURE = _WEB / 'lib' / 'tap.ts'
 _SECTION = _WEB / 'lib' / 'section-nav.ts'
 _PALETTE = _WEB / 'lib' / 'command-palette.ts'
-_BAR = _WEB / 'components' / 'common' / 'layout' / 'ManagementBar.tsx'
+_SIDEBAR = _WEB / 'lib' / 'sidebar-nav.ts'
 _LOCALES = _WEB / 'lib' / 'i18n' / 'locales'
 
 _NODE = shutil.which('node')
@@ -100,9 +100,9 @@ class TapPageWiringTest(unittest.TestCase):
         永远少一次曝光。所以这里要求它出现在 dockItems 里，且**不**出现在
         任何一节的二级导航清单里（两处都有会让同一个页面有两个入口）。
         """
-        code = _code(_BAR)
-        start = code.index('const dockItems = [')
-        end = code.index('\n  ];', start)
+        code = _code(_SIDEBAR)
+        start = code.index('export const SIDEBAR_NAV')
+        end = code.index('\n];', start)
         hrefs = re.findall(r"href:\s*'([^']+)'", code[start:end])
         self.assertIn('/traces', hrefs, f'底栏没有「轨迹」入口：{hrefs}')
         section = _SECTION.read_text(encoding='utf-8')

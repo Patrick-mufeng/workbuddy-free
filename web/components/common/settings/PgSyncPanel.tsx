@@ -188,14 +188,14 @@ export function PgSyncPanel() {
 
   if (loading) {
     return (
-      <div className="rounded-[20px] bg-muted p-5 text-sm text-muted-foreground">
+      <div className="wb-card p-5 text-sm text-muted-foreground">
         {t('pgSync.loading')}
       </div>
     );
   }
   if (loadError) {
     return (
-      <div className="rounded-[20px] bg-muted p-5">
+      <div className="wb-card p-5">
         <div className="text-sm text-muted-foreground">{t('pgSync.loadFailed')}</div>
         <Button variant="outline" size="sm" className="mt-3" onClick={() => void load()}>
           {t('state.retry')}
@@ -211,7 +211,7 @@ export function PgSyncPanel() {
   return (
     <div className="space-y-4">
       {/* ── 说明 ── */}
-      <div className="rounded-[20px] bg-muted p-5">
+      <div className="wb-card p-5">
         <div className="mb-2 flex items-center gap-2 text-sm font-medium text-foreground">
           <Database className="h-4 w-4" />
           {t('pgSync.title')}
@@ -220,7 +220,7 @@ export function PgSyncPanel() {
       </div>
 
       {/* ── 连接配置 ── */}
-      <div className="rounded-[20px] border border-border p-5">
+      <div className="wb-card-flat p-5">
         <div className="mb-4 text-sm font-medium">{t('pgSync.connTitle')}</div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
@@ -345,7 +345,7 @@ export function PgSyncPanel() {
       </div>
 
       {/* ── 迁移 / 恢复 ── */}
-      <div className="rounded-[20px] border border-border p-5">
+      <div className="wb-card-flat p-5">
         <div className="mb-4 text-sm font-medium">{t('pgSync.actionTitle')}</div>
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="rounded-2xl bg-muted p-4">
@@ -409,7 +409,7 @@ export function PgSyncPanel() {
 
       {/* ── 进度与日志 ── */}
       {status && (status.running || status.ok !== null) && (
-        <div className="rounded-[20px] border border-border p-5">
+        <div className="wb-card-flat p-5">
           <div className="mb-3 flex flex-wrap items-center gap-2">
             {status.running ? (
               <Badge variant="secondary">
@@ -484,7 +484,7 @@ export function PgSyncPanel() {
       )}
 
       {/* 恢复是破坏性动作，界面上再留一句常驻提醒 */}
-      <div className="flex items-start gap-2 rounded-[20px] bg-muted p-4 text-xs leading-6 text-muted-foreground">
+      <div className="flex items-start gap-2 wb-card p-4 text-xs leading-6 text-muted-foreground">
         <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
         <RichText text={t('pgSync.warn')} />
       </div>

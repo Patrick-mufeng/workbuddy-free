@@ -231,7 +231,7 @@ export function ChangelogPanel() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center gap-2 rounded-[20px] bg-muted py-16 text-xs text-muted-foreground">
+      <div className="flex items-center justify-center gap-2 wb-card py-16 text-xs text-muted-foreground">
         <Loader2 className="h-4 w-4 animate-spin" />
         {t('changelog.loading')}
       </div>
@@ -240,7 +240,7 @@ export function ChangelogPanel() {
 
   if (error || !data?.available) {
     return (
-      <div className="flex items-start gap-2.5 rounded-[20px] border border-amber-500/30 bg-amber-500/10 p-4">
+      <div className="flex items-start gap-2.5 rounded-[14px] border border-amber-500/30 bg-amber-500/10 p-4">
         <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
         <div className="space-y-1 text-xs">
           <div className="font-medium">{t('changelog.unavailable')}</div>

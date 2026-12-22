@@ -516,7 +516,7 @@ export default function LogsPage() {
       {/* 账号列一直是「未采集」时说明为什么 —— 否则用户只能看到一句
           「稍后自动回填」等下去，而它可能永远不会填上。 */}
       {backfill?.hint && (
-        <div className="flex flex-wrap items-start gap-2 rounded-[20px] border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-[11px] leading-relaxed text-amber-800 dark:text-amber-200">
+        <div className="flex flex-wrap items-start gap-2 rounded-[14px] border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-[11px] leading-relaxed text-amber-800 dark:text-amber-200">
           <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
           <span className="min-w-0 flex-1">
             {t('logs.accountBackfillHint', {
@@ -533,7 +533,7 @@ export default function LogsPage() {
         </div>
       )}
 
-      <section className="rounded-[20px] bg-muted p-4">
+      <section className="wb-card p-4">
         <div className="grid grid-cols-2 items-end gap-3 md:grid-cols-7">
           <div className="space-y-1.5">
             <Label className="text-[11px] text-muted-foreground">{t('logs.filterRange')}</Label>
@@ -614,7 +614,7 @@ export default function LogsPage() {
         </div>
       </section>
 
-      <section className="overflow-hidden rounded-[20px] bg-muted">
+      <section className="overflow-hidden wb-card">
         <Table>
           <TableHeader>
             <TableRow className="border-b border-border/60 hover:bg-transparent">
@@ -924,7 +924,7 @@ function LogsSkeleton() {
 /** 筛选区骨架：六个「标签 + 控件」加一个「重置」按钮，正好填满七列网格 */
 function FilterSkeleton() {
   return (
-    <section className="rounded-[20px] bg-muted p-4">
+    <section className="wb-card p-4">
       <div className="grid grid-cols-2 items-end gap-3 md:grid-cols-7">
         {Array.from({length: 6}, (_, i) => (
           <div key={i} className="space-y-1.5">
@@ -943,7 +943,7 @@ function LogsTableSkeleton() {
   const headWidths = ['w-20', 'w-12', 'w-16', 'w-16', 'w-14', 'w-10', 'w-12', 'w-12', 'w-14', 'w-10'];
   const cellWidths = ['w-24', 'w-14', 'w-20', 'w-20', 'w-16', 'w-10', 'w-12', 'w-12', 'w-16', 'w-12'];
   return (
-    <section className="overflow-hidden rounded-[20px] bg-muted">
+    <section className="overflow-hidden wb-card">
       <div className="flex items-center gap-4 border-b border-border/60 px-4 py-2.5">
         {headWidths.map((w, i) => (
           <SkeletonBar key={i} className={`h-2.5 ${w}`} />

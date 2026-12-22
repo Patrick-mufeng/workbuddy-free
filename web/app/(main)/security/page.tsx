@@ -272,7 +272,7 @@ export default function SecurityPage() {
       )}
 
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div className="rounded-[20px] bg-muted p-4 lg:col-span-1">
+        <div className="wb-card p-4 lg:col-span-1">
           <div className="mb-3 flex items-center gap-2 text-sm font-medium">
             <ShieldCheck className="h-4 w-4" />
             {t('security.policy')}
@@ -316,7 +316,7 @@ export default function SecurityPage() {
           </div>
         </div>
 
-        <div className="rounded-[20px] bg-muted p-4 lg:col-span-2">
+        <div className="wb-card p-4 lg:col-span-2">
           <div className="mb-3 flex items-center gap-2 text-sm font-medium">
             <Network className="h-4 w-4" />
             {t('security.addRule')}
@@ -423,7 +423,7 @@ export default function SecurityPage() {
         </div>
       </section>
 
-      <section className="overflow-hidden rounded-[20px] bg-muted">
+      <section className="overflow-hidden wb-card">
         <div className="flex items-center justify-between px-4 py-3">
           <div className="flex flex-wrap items-baseline gap-2">
             <span className="text-sm font-medium">{t('security.accessLog')}</span>
@@ -509,7 +509,7 @@ export default function SecurityPage() {
       {/* 管理端审计日志：本次安全事件暴露的问题之一就是「改密码不留痕」，
           只能靠反代日志去猜。这里把敏感操作（登录成败、改密码、增删用户）
           长期留痕，便于事后追溯与发现异常尝试。 */}
-      <section className="overflow-hidden rounded-[20px] bg-muted">
+      <section className="overflow-hidden wb-card">
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
           <div className="flex items-center gap-2 text-sm font-medium">
             <FileClock className="h-4 w-4" />
@@ -603,14 +603,14 @@ function SecuritySkeleton() {
   return (
     <>
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div className="rounded-[20px] bg-muted p-4 lg:col-span-1">
+        <div className="wb-card p-4 lg:col-span-1">
           <Bar className="mb-3 h-3.5 w-24" />
           <div className="space-y-4">
             <Bar className="h-9 w-full rounded-xl" />
             <Bar className="h-9 w-full rounded-xl" />
           </div>
         </div>
-        <div className="rounded-[20px] bg-muted p-4 lg:col-span-2">
+        <div className="wb-card p-4 lg:col-span-2">
           <Bar className="mb-3 h-3.5 w-20" />
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
             {Array.from({length: 4}, (_, i) => (
@@ -621,12 +621,12 @@ function SecuritySkeleton() {
         </div>
       </section>
 
-      <section className="rounded-[20px] bg-muted p-4">
+      <section className="wb-card p-4">
         <Bar className="mb-4 h-3.5 w-28" />
         <Bar className="h-40 w-full rounded-2xl" />
       </section>
 
-      <section className="rounded-[20px] bg-muted p-4">
+      <section className="wb-card p-4">
         <Bar className="mb-4 h-3.5 w-24" />
         <Bar className="h-40 w-full rounded-2xl" />
       </section>

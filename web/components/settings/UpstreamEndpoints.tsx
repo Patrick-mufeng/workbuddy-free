@@ -94,7 +94,7 @@ export function UpstreamEndpoints() {
   }
 
   return (
-    <section className="space-y-3 rounded-[20px] bg-muted p-4">
+    <section className="space-y-3 wb-card p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="space-y-1">
           <h2 className="text-sm font-semibold">{t('upstreams.title')}</h2>

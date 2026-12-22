@@ -1,4 +1,4 @@
-﻿# WorkBuddy Manager —— 本机启动脚本（Windows / PowerShell）
+﻿# workbuddy-free —— 本机启动脚本（Windows / PowerShell）
 $ErrorActionPreference = 'Stop'
 # 脚本住在 windows\ 子目录里：项目根（server/、web/out、.env、upstream/ 所在处）
 # 是它的上一级。拼项目内的路径一律用 $root；只有找**同一目录里的兄弟脚本**才用 $scriptDir。
@@ -21,7 +21,7 @@ if (-not $python) {
 $env:PYTHONUTF8 = '1'
 $env:PYTHONIOENCODING = 'utf-8'
 
-$bindHost = '127.0.0.1'
+$bindHost = '0.0.0.0'
 $bindPort = '7864'
 $envPath = Join-Path $root '.env'
 if (Test-Path $envPath) {
@@ -56,7 +56,7 @@ if (Test-Path $upstreamScript) {
 # 显示与浏览器必须用**可连接**地址：监听地址是通配时（0.0.0.0 / ::）拿它拼 URL
 # 会得到 http://:::7864 这种非法地址，浏览器打不开还会让人以为服务没起来。
 $connectHost = Get-WbConnectHost $bindHost
-Write-Host "[INFO] WorkBuddy Manager 已就绪: http://${connectHost}:${bindPort}（按 Ctrl+C 退出）" -ForegroundColor Green
+Write-Host "[INFO] workbuddy-free 已就绪: http://${connectHost}:${bindPort}（按 Ctrl+C 退出）" -ForegroundColor Green
 Start-Process "http://${connectHost}:${bindPort}"
 
 try {

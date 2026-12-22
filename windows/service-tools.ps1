@@ -1,4 +1,4 @@
-﻿# WorkBuddy Manager —— 后台服务管理（Windows / PowerShell）
+﻿# workbuddy-free —— 后台服务管理（Windows / PowerShell）
 #
 #   powershell -ExecutionPolicy Bypass -File windows\service-tools.ps1 start    后台启动（日志写 data\）
 #   powershell -ExecutionPolicy Bypass -File windows\service-tools.ps1 stop     停止
@@ -23,7 +23,7 @@ $outLog = Join-Path $root 'data\manager.out.log'
 $errLog = Join-Path $root 'data\manager.err.log'
 
 # 监听地址与端口从 .env 读（与 start.ps1 同一处配置）
-$bindHost = '127.0.0.1'
+$bindHost = '0.0.0.0'
 $bindPort = '7864'
 $envPath = Join-Path $root '.env'
 if (Test-Path $envPath) {
@@ -117,7 +117,7 @@ switch ($Action) {
         $procs = Get-ManagerProcess
         if ($procs) {
             $names = ($procs | ForEach-Object { "PID $($_.Id) ($($_.ProcessName))" }) -join ', '
-            Write-Host "WorkBuddy Manager 运行中：$names"
+            Write-Host "workbuddy-free 运行中：$names"
             try {
                 # 监听在 :: 时只能走 [::1]（v6only），写死 127.0.0.1 会一直探测失败
                 $resp = Invoke-WebRequest -Uri "http://$(Get-WbConnectHost $bindHost):$port/api/healthz" -UseBasicParsing -TimeoutSec 5
@@ -126,7 +126,7 @@ switch ($Action) {
                 Write-Host "健康检查失败：$($_.Exception.Message)"
             }
         } else {
-            Write-Host 'WorkBuddy Manager 未运行'
+            Write-Host 'workbuddy-free 未运行'
         }
 
         $upstreamStatus = Join-Path $root 'upstream\status-workbuddy2api.cmd'

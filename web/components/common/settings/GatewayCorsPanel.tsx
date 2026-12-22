@@ -118,14 +118,14 @@ export function GatewayCorsPanel() {
 
   if (loading) {
     return (
-      <div className="rounded-[20px] bg-muted p-5 text-sm text-muted-foreground">
+      <div className="wb-card p-5 text-sm text-muted-foreground">
         {t('gatewayCors.loading')}
       </div>
     );
   }
   if (loadError) {
     return (
-      <div className="rounded-[20px] bg-muted p-5">
+      <div className="wb-card p-5">
         <div className="text-sm text-muted-foreground">{t('gatewayCors.loadFailed')}</div>
         <Button variant="outline" size="sm" className="mt-3" onClick={() => void load()}>
           {t('state.retry')}
@@ -137,7 +137,7 @@ export function GatewayCorsPanel() {
   return (
     <div className="space-y-4">
       {/* ── 说明 ── */}
-      <div className="rounded-[20px] bg-muted p-5">
+      <div className="wb-card p-5">
         <div className="mb-2 flex items-center gap-2 text-sm font-medium text-foreground">
           <Globe2 className="h-4 w-4" />
           {t('gatewayCors.title')}
@@ -146,7 +146,7 @@ export function GatewayCorsPanel() {
       </div>
 
       {/* ── 开关与来源 ── */}
-      <div className="rounded-[20px] border border-border p-5">
+      <div className="wb-card-flat p-5">
         <div className="flex items-center justify-between gap-4">
           <div>
             <div className="text-sm">{t('gatewayCors.enable')}</div>
@@ -236,7 +236,7 @@ export function GatewayCorsPanel() {
       </div>
 
       {/* ── 管理面来源（只读）── */}
-      <div className="rounded-[20px] border border-border p-5">
+      <div className="wb-card-flat p-5">
         <div className="text-sm">{t('gatewayCors.adminTitle')}</div>
         <p className="mt-1 text-xs leading-6 text-muted-foreground">
           {t('gatewayCors.adminHint')}

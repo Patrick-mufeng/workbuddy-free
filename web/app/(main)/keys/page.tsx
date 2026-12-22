@@ -634,7 +634,7 @@ export default function KeysPage() {
         </TabsList>
       </Tabs>
 
-      <section className="overflow-hidden rounded-[20px] bg-muted">
+      <section className="overflow-hidden wb-card">
         <Table>
           <TableHeader>
             <TableRow className="border-b border-border/60 hover:bg-transparent">
@@ -1381,7 +1381,7 @@ function KeysSkeleton() {
   return (
     <>
       <SkeletonBar className="h-9 w-52 rounded-full" />
-      <section className="overflow-hidden rounded-[20px] bg-muted p-4">
+      <section className="overflow-hidden wb-card p-4">
         <SkeletonBar className="mb-4 h-4 w-28" />
         <div className="space-y-3">
           {Array.from({length: 5}, (_, i) => (

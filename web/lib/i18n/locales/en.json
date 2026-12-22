@@ -121,8 +121,8 @@
     "community": "LINUX DO community",
     "communityTitle": "This project is published and discussed in the LINUX DO community",
     "help": "Help",
-    "about": "About WorkBuddy Manager",
-    "aboutDesc": "WorkBuddy Manager is an account-pool console and OpenAI-compatible gateway built for workbuddy2api, with QR onboarding for multiple accounts, automatic check-in, key distribution, IP control and usage statistics.",
+    "about": "About workbuddy-free",
+    "aboutDesc": "workbuddy-free is an account-pool console and OpenAI-compatible gateway built for workbuddy2api, with QR onboarding for multiple accounts, automatic check-in, key distribution, IP control and usage statistics.",
     "versionFallback": " (runtime version unavailable)",
     "logout": "Sign out",
     "logoutTitle": "Sign out?",
@@ -2479,5 +2479,8 @@
     "adminTitle": "Admin surface origins (read-only)",
     "adminHint": "The /api admin surface uses cookie sessions, so allowing `*` there would hand the console to any web page. It can only be configured at deploy time via WB_CORS_ORIGINS (comma-separated). This shows the current effective value.",
     "adminEmpty": "Not configured (same-origin deployment, the default). /api only accepts requests from the panel's own origin."
+  },
+  "brand": {
+    "subtitle": "Console"
   }
 }

@@ -32,7 +32,7 @@ namespace WorkBuddyLauncher
         private string _installTarget;
 
         public InstallerForm()
-            : base("安装 " + LauncherPaths.AppName, "WorkBuddy Manager 安装向导 · 内置全部运行环境")
+            : base("安装 " + LauncherPaths.AppName, "workbuddy-free 安装向导 · 内置全部运行环境")
         {
             _pageWelcome = MakePage();
             _pageLocation = MakePage();
@@ -57,7 +57,7 @@ namespace WorkBuddyLauncher
                 "安装完成后即可直接启动，无需再安装任何依赖。",
                 84, 90);
             MakePageText(_pageWelcome,
-                "建议在继续之前关闭其他正在运行的 WorkBuddy 程序。\n单击「下一步」继续。",
+                "建议在继续之前关闭其他正在运行的 workbuddy-free 程序。\n单击「下一步」继续。",
                 184, 50).ForeColor = SystemColors.GrayText;
         }
 

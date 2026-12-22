@@ -16,10 +16,10 @@ import {t} from '@/lib/i18n';
 type Variant = 'success' | 'error' | 'warning' | 'info';
 
 const META: Record<Variant, {Icon: typeof Info; accent: string}> = {
-  success: {Icon: CircleCheck, accent: '#10b981'},
-  error: {Icon: CircleX, accent: '#ef4444'},
-  warning: {Icon: TriangleAlert, accent: '#f59e0b'},
-  info: {Icon: Info, accent: '#3b82f6'},
+  success: {Icon: CircleCheck, accent: 'var(--ok)'},
+  error: {Icon: CircleX, accent: 'var(--bad)'},
+  warning: {Icon: TriangleAlert, accent: 'var(--warn-ink)'},
+  info: {Icon: Info, accent: 'var(--sky)'},
 };
 
 function ToastCard({
@@ -45,10 +45,8 @@ function ToastCard({
       transition={{type: 'spring', stiffness: 420, damping: 32, mass: 0.7}}
       className={cn(
         'group pointer-events-auto relative flex w-full items-start gap-3',
-        'overflow-hidden rounded-[16px] border border-border/60 bg-popover/95 px-3.5 py-3',
-        'backdrop-blur-md',
-        'shadow-[0_16px_40px_-18px_rgba(15,23,42,0.30),0_2px_8px_-4px_rgba(15,23,42,0.10)]',
-        'dark:border-border/70 dark:shadow-[0_18px_44px_-18px_rgba(0,0,0,0.7)]',
+        'overflow-hidden rounded-[12px] border border-border bg-card px-4 py-3',
+        'shadow-[var(--wb-shadow-pop)]',
       )}
     >
       {/* 语义色图标：淡色圆底 + 同色图标，比 emoji 更克制清晰 */}

@@ -6,7 +6,7 @@ namespace WorkBuddyLauncher
     /// 应用级常量与固定路径。
     internal static class LauncherPaths
     {
-        public const string AppName = "WorkBuddy Manager";
+        public const string AppName = "workbuddy-free";
         public const string AppExeName = "WorkBuddyManager.exe";
         public const string UninstallExeName = "Uninstall.exe";
         public const string UninstallRegKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\WorkBuddyManager";

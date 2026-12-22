@@ -341,7 +341,7 @@ export default function ModelsPage() {
       )}
 
       {/* 搜索与筛选 */}
-      <section className="rounded-[20px] bg-muted p-3.5">
+      <section className="wb-card p-3.5">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -411,7 +411,7 @@ export default function ModelsPage() {
       </section>
 
       {/* 列表。走到这里 `data` 一定已经取到了（首屏守卫已在上方返回）。 */}
-      <section className="overflow-hidden rounded-[20px] bg-muted">
+      <section className="overflow-hidden wb-card">
         {models.length === 0 ? (
           <EmptyState
             icon={Boxes}
@@ -566,14 +566,14 @@ function ModelsSkeleton() {
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {Array.from({length: 4}, (_, i) => (
-          <div key={i} className="rounded-[20px] bg-muted p-3.5">
+          <div key={i} className="wb-card p-3.5">
             <SkeletonBar className="h-3 w-16" />
             <SkeletonBar className="mt-2.5 h-5 w-20" />
           </div>
         ))}
       </div>
 
-      <section className="rounded-[20px] bg-muted px-3.5 py-3">
+      <section className="wb-card px-3.5 py-3">
         <div className="flex flex-wrap gap-2">
           {Array.from({length: 5}, (_, i) => (
             <SkeletonBar key={i} className="h-7 w-20 rounded-full" />
@@ -581,7 +581,7 @@ function ModelsSkeleton() {
         </div>
       </section>
 
-      <section className="overflow-hidden rounded-[20px] bg-muted">
+      <section className="overflow-hidden wb-card">
         <div className="flex items-center gap-4 border-b border-border/60 px-4 py-3">
           {Array.from({length: 5}, (_, i) => (
             <SkeletonBar key={i} className="h-3 w-16" />

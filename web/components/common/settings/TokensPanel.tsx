@@ -69,7 +69,7 @@ export function TokensPanel() {
 
   if (!isAdmin) {
     return (
-      <div className="rounded-[20px] bg-muted p-8 text-center text-sm">
+      <div className="wb-card p-8 text-center text-sm">
         <div className="font-medium">{t('settings.tokensAdminRequired')}</div>
         <div className="mx-auto mt-2 max-w-[38rem] text-xs text-muted-foreground">
           {t('settings.tokensAdminRequiredDesc')}
@@ -81,7 +81,7 @@ export function TokensPanel() {
   return (
     <div className="space-y-4">
       {/* ── 新建 ── */}
-      <div className="rounded-[20px] bg-muted p-4">
+      <div className="wb-card p-4">
         <div className="mb-1 text-sm font-medium">{t('settings.tokensNew')}</div>
         <div className="mb-3 text-[11px] text-muted-foreground">{t('settings.tokensNewDesc')}</div>
         <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-4">
@@ -163,7 +163,7 @@ export function TokensPanel() {
 
       {/* ── 明文（仅此一次）── */}
       {created && (
-        <div className="rounded-[20px] border border-amber-500/40 bg-amber-500/5 p-4">
+        <div className="rounded-[14px] border border-amber-500/40 bg-amber-500/5 p-4">
           <div className="mb-1 text-sm font-medium">{t('settings.tokensCreated')}</div>
           <div className="mb-2 text-[11px] text-muted-foreground">
             {t('settings.tokensCreatedDesc')}
@@ -185,12 +185,12 @@ export function TokensPanel() {
         </div>
       )}
 
-      <div className="rounded-[20px] bg-muted p-4 text-[11px] text-muted-foreground">
+      <div className="wb-card p-4 text-[11px] text-muted-foreground">
         {t('settings.tokensSessionOnlyHint')}
       </div>
 
       {/* ── 列表 ── */}
-      <div className="overflow-hidden rounded-[20px] bg-muted">
+      <div className="overflow-hidden wb-card">
         <Table>
           <TableHeader>
             <TableRow className="border-b border-border/60 hover:bg-transparent">

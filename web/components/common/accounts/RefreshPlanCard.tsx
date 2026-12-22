@@ -274,7 +274,7 @@ function UnifiedTaskRow({
 export function RefreshPlanCard({onRan}: {onRan?: () => void}) {
   const t = useT();
   return (
-    <section className="space-y-3 rounded-[20px] bg-muted px-3.5 py-3">
+    <section className="space-y-3 wb-card px-3.5 py-3">
       <div className="flex items-center gap-2">
         <CalendarClock className="h-4 w-4 shrink-0 text-muted-foreground" />
         <div className="text-sm font-medium">{t('tasks.planCardTitle')}</div>

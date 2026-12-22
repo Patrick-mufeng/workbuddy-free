@@ -75,14 +75,14 @@ export function EmptyState({
     >
       {Icon && (
         <motion.div
-          className="mx-auto w-15 h-15 bg-muted rounded-full flex items-center justify-center mb-4"
+          className="mx-auto mb-4 grid h-[68px] w-[68px] place-items-center rounded-full bg-[var(--teal-soft)]"
           variants={iconVariants}
         >
-          <Icon className="w-8 h-8 text-muted-foreground" />
+          <Icon className="h-[30px] w-[30px] text-[var(--teal-ink)]" strokeWidth={1.3} />
         </motion.div>
       )}
       <motion.div
-        className="mb-2 text-base font-bold"
+        className="mb-1.5 text-base font-bold"
         variants={itemVariants}
       >
         {title}

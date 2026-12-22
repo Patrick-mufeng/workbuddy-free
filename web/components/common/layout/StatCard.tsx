@@ -12,27 +12,26 @@ import {cn} from '@/lib/utils';
 export type StatTone = 'neutral' | 'success' | 'warning' | 'danger' | 'info' | 'accent';
 
 const TONE_VALUE: Record<StatTone, string> = {
-  neutral: 'text-gray-900 dark:text-gray-100',
-  success: 'text-emerald-600 dark:text-emerald-400',
-  warning: 'text-amber-600 dark:text-amber-400',
-  danger: 'text-red-600 dark:text-red-400',
-  info: 'text-blue-600 dark:text-blue-400',
-  accent: 'text-violet-600 dark:text-violet-400',
+  neutral: 'text-foreground',
+  success: 'text-[var(--ok-ink)]',
+  warning: 'text-[var(--warn-ink)]',
+  danger: 'text-[var(--bad-ink)]',
+  info: 'text-[var(--sky-ink)]',
+  accent: 'text-[var(--violet-ink)]',
 };
 
 /** 图标底色也随语义变化，强化区分度 */
 const TONE_ICON: Record<StatTone, string> = {
-  neutral: 'text-gray-500',
-  success: 'text-emerald-600 dark:text-emerald-400',
-  warning: 'text-amber-600 dark:text-amber-400',
-  danger: 'text-red-600 dark:text-red-400',
-  info: 'text-blue-600 dark:text-blue-400',
-  accent: 'text-violet-600 dark:text-violet-400',
+  neutral: 'bg-muted text-muted-foreground',
+  success: 'bg-[var(--ok-soft)] text-[var(--ok-ink)]',
+  warning: 'bg-[var(--warn-soft)] text-[var(--warn-ink)]',
+  danger: 'bg-[var(--bad-soft)] text-[var(--bad-ink)]',
+  info: 'bg-[var(--sky-soft)] text-[var(--sky-ink)]',
+  accent: 'bg-[var(--violet-soft)] text-[var(--violet-ink)]',
 };
 
 /**
- * 统计卡片 —— 沿用 LDC StatCard 范式：
- * min-h-[88px] rounded-[20px] bg-muted，无边框、靠底色区分。
+ * 统计卡片 —— workbuddy-free 风格：白色浮卡 + 淡色 KPI 图标圈。
  */
 export function StatCard({
   label,
@@ -58,26 +57,26 @@ export function StatCard({
       initial={{opacity: 0, y: 12}}
       animate={{opacity: 1, y: 0}}
       transition={{duration: 0.35, delay}}
-      className="min-h-[88px] sm:min-h-[96px] rounded-[20px] bg-muted px-3.5 py-3 sm:px-4"
+      className="wb-card flex min-h-[104px] flex-col px-4 py-3.5 lg:px-[18px]"
     >
       <div className="flex items-start justify-between gap-2">
-        <div className="text-[11px] font-medium text-gray-500 dark:text-gray-400 truncate">
+        <div className="truncate pt-1.5 text-[13px] font-medium text-muted-foreground">
           {label}
         </div>
         {Icon && (
           <div
             className={cn(
-              'h-6 w-6 shrink-0 rounded-full bg-white/70 dark:bg-white/[0.05] grid place-items-center',
+              'grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full',
               TONE_ICON[tone],
             )}
           >
-            <Icon className="h-3.5 w-3.5" />
+            <Icon className="h-[17px] w-[17px]" />
           </div>
         )}
       </div>
       <div
         className={cn(
-          'mt-3 text-xl sm:text-2xl font-semibold tracking-[-0.03em] tabular-nums',
+          'mt-auto flex items-baseline gap-1.5 pt-3.5 text-[30px] font-bold leading-none tracking-[-0.02em] tabular-nums',
           TONE_VALUE[tone],
         )}
       >
@@ -86,8 +85,8 @@ export function StatCard({
       {hint && (
         <div
           className={cn(
-            'mt-2 text-[11px]',
-            hintTone ? TONE_VALUE[hintTone] : 'text-gray-500 dark:text-gray-400',
+            'mt-2 min-h-5 text-[12.5px]',
+            hintTone ? TONE_VALUE[hintTone] : 'text-muted-foreground',
           )}
         >
           {hint}

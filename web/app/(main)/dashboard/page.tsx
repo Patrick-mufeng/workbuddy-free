@@ -669,7 +669,7 @@ export default function DashboardPage() {
       </section>
 
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div className="rounded-[20px] bg-muted p-4 lg:col-span-2">
+        <div className="wb-card p-4 lg:col-span-2">
           <div className="mb-3 flex items-center justify-between">
             <div className="text-sm font-medium">{t('dashboard.trend14')}</div>
             {/* 按当前版本过滤（与统计页同一口径），不再混两个版本。
@@ -736,7 +736,7 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        <div className="rounded-[20px] bg-muted p-4">
+        <div className="wb-card p-4">
           <div className="mb-3 flex items-center gap-2 text-sm font-medium">
             <Server className="h-4 w-4" />
             {t('dashboard.upstreamPanel')}
@@ -768,7 +768,7 @@ export default function DashboardPage() {
           ⚠️ 收入与支出是**两套口径**（见后端 credits_flow）：收入是「余额比上次
           查询增加的部分」，按查询时刻归日，是近似值；支出是每次调用的真实扣费。
           所以两者分列、不合并成单一「净额」下结论，并在悬停里如实说明口径。 */}
-      <section className="rounded-[20px] bg-muted p-4" aria-busy={flowState.isRefreshing}>
+      <section className="wb-card p-4" aria-busy={flowState.isRefreshing}>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <div className="flex items-center gap-2 text-sm font-medium">
             <Coins className="h-4 w-4" />
@@ -951,7 +951,7 @@ export default function DashboardPage() {
         )}
       </section>
 
-      <section className="rounded-[20px] bg-muted p-4">
+      <section className="wb-card p-4">
         <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="text-sm font-medium">{t('dashboard.healthSnapshot')}</span>
           {/* 各档汇总：一眼看清「有几个能真用」。文案与账号页共用同一套键，
@@ -1144,7 +1144,7 @@ function UpstreamBlock({
 /** 统计卡片的骨架。外壳与 StatCard 逐项对齐（同高、同圆角、同底色），到位时不跳 */
 function StatCardSkeleton() {
   return (
-    <div className="min-h-[88px] rounded-[20px] bg-muted px-3.5 py-3 sm:min-h-[96px] sm:px-4">
+    <div className="wb-card flex min-h-[104px] flex-col px-4 py-3.5 lg:px-[18px]">
       <div className="flex items-start justify-between gap-2">
         <SkeletonBar className="h-2.5 w-16" />
         <SkeletonBar className="h-6 w-6 rounded-full" />
@@ -1171,14 +1171,14 @@ function DashboardSkeleton() {
       </section>
 
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div className="rounded-[20px] bg-muted p-4 lg:col-span-2">
+        <div className="wb-card p-4 lg:col-span-2">
           <div className="mb-3 flex items-center justify-between">
             <SkeletonBar className="h-3.5 w-28" />
             <SkeletonBar className="h-3 w-20" />
           </div>
           <SkeletonBar className="h-[220px] w-full rounded-2xl" />
         </div>
-        <div className="rounded-[20px] bg-muted p-4">
+        <div className="wb-card p-4">
           <SkeletonBar className="mb-3 h-3.5 w-20" />
           <div className="space-y-3">
             {Array.from({length: 6}, (_, i) => (
@@ -1191,7 +1191,7 @@ function DashboardSkeleton() {
         </div>
       </section>
 
-      <section className="rounded-[20px] bg-muted p-4">
+      <section className="wb-card p-4">
         <SkeletonBar className="mb-3 h-3.5 w-24" />
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {Array.from({length: 6}, (_, i) => (

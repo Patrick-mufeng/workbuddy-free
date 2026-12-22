@@ -11,7 +11,7 @@ namespace WorkBuddyLauncher
     /// .env 中管理端监听地址（WB_MANAGER_HOST / WB_MANAGER_PORT）的读写与校验。
     internal static class EnvConfig
     {
-        public const string DefaultHost = "127.0.0.1";
+        public const string DefaultHost = "0.0.0.0";
         public const int DefaultPort = 7864;
 
         private static readonly Regex HostLine = new Regex(@"^\s*WB_MANAGER_HOST\s*=\s*(\S+)");
@@ -73,7 +73,21 @@ namespace WorkBuddyLauncher
         public static void WriteHostPort(string envPath, string host, int port)
         {
             var lines = new List<string>();
-            if (File.Exists(envPath)) { lines.AddRange(File.ReadAllLines(envPath, Encoding.UTF8)); }
+            if (File.Exists(envPath))
+            {
+                lines.AddRange(File.ReadAllLines(envPath, Encoding.UTF8));
+            }
+            else
+            {
+                // 首次启动：.env 还不存在。若只写 host/port 两行，prepare.ps1 会
+                // 误以为 .env 已初始化而跳过 .env.example 模板，导致上游路径、
+                // native 模式等关键配置全部缺失。这里先以 .env.example 为底稿。
+                string examplePath = envPath + ".example";
+                if (File.Exists(examplePath))
+                {
+                    lines.AddRange(File.ReadAllLines(examplePath, Encoding.UTF8));
+                }
+            }
 
             bool hostSet = false;
             bool portSet = false;

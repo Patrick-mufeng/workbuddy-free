@@ -460,7 +460,7 @@ export default function StatsPage() {
           和上面那张「积分」卡并排看才完整：积分是上游**真实扣**的，这里回答的是
           「同样这些 token，走官方 API 要花多少钱」。两者口径不同，所以分开放、
           分开标注，不合成一个数字。 */}
-      <section className="rounded-[20px] bg-muted p-4">
+      <section className="wb-card p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-sm font-medium">
             <Coins className="h-4 w-4" />
@@ -499,7 +499,7 @@ export default function StatsPage() {
         </p>
       </section>
 
-      <section className="rounded-[20px] bg-muted p-4">
+      <section className="wb-card p-4">
         <div className="mb-3 flex items-center justify-between">
           <div className="text-sm font-medium">{t('stats.tokenTrend')}</div>
           {/* 副标题必须与**实际粒度**一致：今日是按小时画的，写「按天聚合」就是
@@ -646,7 +646,7 @@ export default function StatsPage() {
       {/* 上游自己那份统计（issue #59）。**单独一段、口径写明**：它含直连上游的
           调用、且自上游进程启动累计，与上面的时段选择器无关——混着看会得出
           「今日请求包含了直连流量」这种错误结论。取不到时只写原因，不弹提示。 */}
-      <section className="rounded-[20px] bg-muted p-4">
+      <section className="wb-card p-4">
         <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <div className="flex items-center gap-2 text-sm font-medium">
             <Server className="h-4 w-4" />
@@ -714,7 +714,7 @@ export default function StatsPage() {
 function AccountModelUsagePanel({items}: {items: AccountModelUsageRow[]}) {
   const t = useT();
   return (
-    <section className="rounded-[20px] bg-muted p-4">
+    <section className="wb-card p-4">
       <div className="mb-3 flex items-center gap-2 text-sm font-medium">
         <Cpu className="h-4 w-4" />
         {t('stats.byAccountModel')}
@@ -765,7 +765,7 @@ function AccountModelUsagePanel({items}: {items: AccountModelUsageRow[]}) {
 function AccountUsagePanel({items}: {items: AccountUsageRow[]}) {
   const t = useT();
   return (
-    <section className="rounded-[20px] bg-muted p-4">
+    <section className="wb-card p-4">
       <div className="mb-3 flex items-center gap-2 text-sm font-medium">
         <UserRound className="h-4 w-4" />
         {t('stats.byAccount')}
@@ -843,7 +843,7 @@ function BreakdownPanel({
   const t = useT();
   const max = Math.max(1, ...items.map((i) => i.prompt_tokens + i.completion_tokens));
   return (
-    <div className="rounded-[20px] bg-muted p-4">
+    <div className="wb-card p-4">
       <div className="mb-3 flex items-center gap-2 text-sm font-medium">
         <Icon className="h-4 w-4" />
         {title}
@@ -936,7 +936,7 @@ function StatsSkeleton() {
         {Array.from({length: 4}, (_, i) => (
           <div
             key={i}
-            className="min-h-[88px] rounded-[20px] bg-muted px-3.5 py-3 sm:min-h-[96px] sm:px-4"
+            className="wb-card flex min-h-[104px] flex-col px-4 py-3.5 lg:px-[18px]"
           >
             <div className="flex items-start justify-between gap-2">
               <SkeletonBar className="h-2.5 w-16" />
@@ -948,7 +948,7 @@ function StatsSkeleton() {
         ))}
       </section>
 
-      <section className="rounded-[20px] bg-muted p-4">
+      <section className="wb-card p-4">
         <div className="mb-3 flex items-center justify-between">
           <SkeletonBar className="h-3.5 w-24" />
           <SkeletonBar className="h-3 w-20" />
@@ -958,7 +958,7 @@ function StatsSkeleton() {
 
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {Array.from({length: 2}, (_, i) => (
-          <div key={i} className="rounded-[20px] bg-muted p-4">
+          <div key={i} className="wb-card p-4">
             <div className="mb-3 flex items-center gap-2">
               <SkeletonBar className="h-4 w-4 rounded-full" />
               <SkeletonBar className="h-3.5 w-20" />
@@ -973,7 +973,7 @@ function StatsSkeleton() {
         ))}
       </section>
 
-      <section className="rounded-[20px] bg-muted p-4">
+      <section className="wb-card p-4">
         <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
           <SkeletonBar className="h-3.5 w-24" />
           <SkeletonBar className="h-3 w-40" />

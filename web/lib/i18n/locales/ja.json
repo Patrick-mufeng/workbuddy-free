@@ -121,8 +121,8 @@
     "community": "LINUX DO コミュニティ",
     "communityTitle": "本プロジェクトは LINUX DO コミュニティで公開・議論されています",
     "help": "ヘルプ",
-    "about": "WorkBuddy Manager について",
-    "aboutDesc": "WorkBuddy Manager は workbuddy2api 向けのアカウントプール管理と OpenAI 互換ゲートウェイです。複数アカウントの QR 取り込み、自動チェックイン、キー配布、IP 制御、使用量統計に対応します。",
+    "about": "workbuddy-free について",
+    "aboutDesc": "workbuddy-free は workbuddy2api 向けのアカウントプール管理と OpenAI 互換ゲートウェイです。複数アカウントの QR 取り込み、自動チェックイン、キー配布、IP 制御、使用量統計に対応します。",
     "versionFallback": "（実行中のバージョンを取得できませんでした）",
     "logout": "ログアウト",
     "logoutTitle": "ログアウトしますか？",
@@ -2452,5 +2452,8 @@
     "adminTitle": "管理面の生成元（読み取り専用）",
     "adminHint": "管理面 /api は Cookie セッションを使うため、`*` を許可すると管理コンソールをどの Web ページにも渡すことになります。そのためデプロイ時の環境変数 WB_CORS_ORIGINS（カンマ区切り）でのみ設定できます。ここには現在の有効値を表示します。",
     "adminEmpty": "未設定（同一生成元デプロイ、既定）。/api はパネルと同じ生成元からのリクエストのみ受け付けます。"
+  },
+  "brand": {
+    "subtitle": "コンソール"
   }
 }

@@ -1,4 +1,4 @@
-﻿# WorkBuddy Manager —— Windows 安装包构建脚本
+﻿# workbuddy-free —— Windows 安装包构建脚本
 #
 # 从源码构建单文件安装器 WorkBuddyManagerSetup.exe（内嵌可运行的项目、
 # 预置 Python 运行时与上游网关二进制，目标机零环境要求）。
@@ -639,9 +639,9 @@ if (Test-Path $outExe) { Remove-Item $outExe -Force }
 $assemblyInfoPath = Join-Path $env:TEMP ('wb-assembly-info-' + [Guid]::NewGuid().ToString('N') + '.cs')
 $assemblyInfo = @"
 using System.Reflection;
-[assembly: AssemblyTitle("WorkBuddy Manager")]
-[assembly: AssemblyProduct("WorkBuddy Manager")]
-[assembly: AssemblyCompany("WorkBuddy Manager")]
+[assembly: AssemblyTitle("workbuddy-free")]
+[assembly: AssemblyProduct("workbuddy-free")]
+[assembly: AssemblyCompany("workbuddy-free")]
 [assembly: AssemblyVersion("$assemblyVersion")]
 [assembly: AssemblyFileVersion("$assemblyVersion")]
 [assembly: AssemblyInformationalVersion("$version")]

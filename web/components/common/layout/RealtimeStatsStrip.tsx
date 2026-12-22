@@ -190,7 +190,7 @@ export function RealtimeStatsStrip({days}: {days: number}) {
         tone="success"
         delay={0.05}
       />
-      <div className="wb-rt-strip col-span-2 min-h-[88px] sm:min-h-[96px] rounded-[20px] bg-muted px-3.5 py-3 sm:px-4">
+      <div className="wb-rt-strip wb-card col-span-2 flex min-h-[104px] flex-col px-4 py-3.5 lg:px-[18px]">
         <div className="flex items-start justify-between gap-2">
           <div className="text-[11px] font-medium text-gray-500 dark:text-gray-400 truncate">
             {t('stats.realtimeTrend')}

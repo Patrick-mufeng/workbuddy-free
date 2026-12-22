@@ -1804,7 +1804,7 @@ export default function AccountsPage() {
           这一排按钮是**状态信息不再依赖 hover** 的关键——移动端没有 hover，
           原先 9 档状态只能靠徽章的悬浮提示解释，等于状态信息不可见。 */}
       {accounts && (
-        <section className="rounded-[20px] bg-muted p-3.5">
+        <section className="wb-card p-3.5">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
             <div className="relative flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
@@ -1877,7 +1877,7 @@ export default function AccountsPage() {
       )}
 
       {accounts && (
-      <section className="overflow-hidden rounded-[20px] bg-muted">
+      <section className="overflow-hidden wb-card">
         {/* 手机端：卡片列表。表格 6 列在窄屏需要横向滚动，读一行要来回拖，
             改为纵向卡片后信息一眼可见 */}
         <div className="divide-y divide-border/40 md:hidden">
@@ -2205,7 +2205,7 @@ export default function AccountsPage() {
  */
 function AccountsSkeleton() {
   return (
-    <section className="overflow-hidden rounded-[20px] bg-muted">
+    <section className="overflow-hidden wb-card">
       <div className="divide-y divide-border/40">
         {Array.from({length: 4}, (_, i) => (
           <div key={i} className="flex items-center gap-3 px-3.5 py-3 md:px-4">

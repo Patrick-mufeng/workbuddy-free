@@ -1,6 +1,6 @@
 <div align="center">
 
-# WorkBuddy Manager
+# workbuddy-free
 
 **腾讯 CodeBuddy 账号池管理控制台 · OpenAI 兼容反代网关**
 

@@ -317,7 +317,7 @@ export default function PlaygroundPage() {
       )}
 
       {!isAdmin ? (
-        <div className="flex items-start gap-2.5 rounded-[20px] border border-amber-500/30 bg-amber-500/10 p-4 text-xs">
+        <div className="flex items-start gap-2.5 rounded-[14px] border border-amber-500/30 bg-amber-500/10 p-4 text-xs">
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
           <div className="space-y-1">
             <div className="font-medium">{t('playground.adminRequired')}</div>

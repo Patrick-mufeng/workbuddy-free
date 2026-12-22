@@ -581,7 +581,7 @@ class FrontendBackendConstantsTest(unittest.TestCase):
         import re
         import shutil
         import subprocess
-        node = shutil.which('node')
+        node = shutil.which('node.exe') or shutil.which('node')
         if node is None:
             self.skipTest('本机没有 node，跳过前端正则的实测')
         fe = re.search(r'const UID8_RE = /(.*)/;', self._page())
