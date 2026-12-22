@@ -197,7 +197,7 @@ git push origin main
 git tag vX.Y.Z && git push origin vX.Y.Z
 
 # 4) 等 CI 完成后，下载**最终产物**核对
-gh release download vX.Y.Z --repo ithtelab/workbuddy-manager \
+gh release download vX.Y.Z --repo Patrick-mufeng/workbuddy-free \
   --pattern 'workbuddy-manager-vX.Y.Z.tar.gz' --dir /tmp/vX.Y.Z
 bash deploy/verify-release.sh /tmp/vX.Y.Z/workbuddy-manager-vX.Y.Z.tar.gz
 #    → 打印本地 sha256，与 Releases 页面「产物校验（sha256）」里的值比一眼
@@ -205,7 +205,7 @@ tar tzf /tmp/vX.Y.Z/workbuddy-manager-vX.Y.Z.tar.gz | head -5      # 抽查包�
 #    再解开看 .version 与 server/main.py 的版本号
 
 # 5) 核对无误后**发布**（草稿对用户不可见，这一步才让版本生效）
-gh release edit vX.Y.Z --repo ithtelab/workbuddy-manager --draft=false
+gh release edit vX.Y.Z --repo Patrick-mufeng/workbuddy-free --draft=false
 #    发布后 Publish Images 工作流会自动把 staging-<版本> 镜像提升为
 #    :<版本> 与 :latest；在这之前用户拉不到本次镜像。
 #    只适用于 v1.0.86+：更早的更新器仍强制要求 .sig，需手动下载安装一次。
@@ -263,12 +263,12 @@ git tag vX.Y.Z && git push origin vX.Y.Z
 **维护者收尾（核对 + 发布）**
 
 ```bash
-gh release download vX.Y.Z --repo ithtelab/workbuddy-manager \
+gh release download vX.Y.Z --repo Patrick-mufeng/workbuddy-free \
   --pattern 'workbuddy-manager-vX.Y.Z.tar.gz' --dir /tmp/vX.Y.Z
 bash deploy/verify-release.sh /tmp/vX.Y.Z/workbuddy-manager-vX.Y.Z.tar.gz  # 与发布页哈希对一眼
 tar tzf /tmp/vX.Y.Z/workbuddy-manager-vX.Y.Z.tar.gz | head -5              # 抽查包结构
 # 解开看 .version / server/main.py 的版本号之后发布：
-gh release edit vX.Y.Z --repo ithtelab/workbuddy-manager --draft=false
+gh release edit vX.Y.Z --repo Patrick-mufeng/workbuddy-free --draft=false
 ```
 
 **协作者推完 tag、维护者还没核对之前，用户侧什么都看不到**：CI 建的是草稿，而版本
@@ -290,7 +290,7 @@ gh release edit vX.Y.Z --repo ithtelab/workbuddy-manager --draft=false
 
 ```bash
 # 查看
-gh api repos/ithtelab/workbuddy-manager/rulesets \
+gh api repos/Patrick-mufeng/workbuddy-free/rulesets \
   --jq '.[] | "\(.id) \(.name) \(.target)"'
 ```
 
@@ -312,7 +312,7 @@ gh api repos/ithtelab/workbuddy-manager/rulesets \
 REST 接口只回显整数，GraphQL 会给出 `repositoryRoleName`：
 
 ```bash
-gh api graphql -f query='{ repository(owner:"ithtelab", name:"workbuddy-manager") {
+gh api graphql -f query='{ repository(owner:"Patrick-mufeng", name:"workbuddy-free") {
   rulesets(first:10){ nodes { name target bypassActors(first:20){
     nodes { repositoryRoleDatabaseId repositoryRoleName bypassMode } } } } } }'
 ```

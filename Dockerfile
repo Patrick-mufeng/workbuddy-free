@@ -1,4 +1,4 @@
-# WorkBuddy Manager 容器镜像（管理端 + 反代网关）
+# workbuddy-free 容器镜像（管理端 + 反代网关）
 #
 # 设计取舍说明（值得先读，因为它解释了为什么容器版有些功能是"降级"的）：
 #
@@ -80,7 +80,7 @@
 #
 # 只影响构建期：代价是构建时多拉一次上游镜像（alpine + 静态二进制，十几 MB，
 # 走层缓存后通常很快），最终镜像里只多出那几个脚本与一个配置模板。
-ARG UPSTREAM_IMAGE=ghcr.io/ithtelab/workbuddy2api:latest
+ARG UPSTREAM_IMAGE=ghcr.io/patrick-mufeng/workbuddy2api:latest
 FROM ${UPSTREAM_IMAGE} AS upstream
 
 # ── 前端构建阶段 ─────────────────────────────────────────

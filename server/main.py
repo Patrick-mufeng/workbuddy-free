@@ -182,7 +182,7 @@ def _warn_if_exposed() -> None:
 
 app = FastAPI(
     title='workbuddy-free',
-    version='2.12.9',
+    version='2.12.10',
     lifespan=lifespan,
     # 生产环境默认关闭交互式文档与 OpenAPI 描述：
     # 它们会把管理接口全貌（路径、参数、结构）暴露给任何未认证访问者，
@@ -682,7 +682,7 @@ async def cache_headers(request: Request, call_next):
 def sysinfo(user: dict = Depends(security.current_user)) -> dict:
     """服务信息。需要登录 —— 路径类信息不应对未认证访问者暴露。"""
     return {
-        'service': 'workbuddy-manager',
+        'service': 'workbuddy-free',
         'version': app.version,
     }
 

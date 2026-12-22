@@ -66,7 +66,7 @@ class WhatsNewCopyTest(unittest.TestCase):
         src = _DIALOG.read_text(encoding='utf-8')
         self.assertIn('whatsNew.starTitle', src, '弹窗里没有 Star 里程碑')
         self.assertIn('whatsNew.starLink', src, '没有 Star 按钮')
-        self.assertIn('https://github.com/ithtelab/workbuddy-manager', src)
+        self.assertIn('https://github.com/Patrick-mufeng/workbuddy-free', src)
         # 仓库地址只写一份常量：两处各写一份必然会漂移
         self.assertIn('const REPO_URL', src)
         # GitHub 已把 stargazer / watcher 列表收窄为仓库管理员与协作者可见，

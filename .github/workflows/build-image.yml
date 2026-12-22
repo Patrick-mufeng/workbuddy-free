@@ -1,4 +1,4 @@
-# 构建 WorkBuddy Manager 容器镜像，推送到本仓库的 GHCR。
+# 构建 workbuddy-free 容器镜像，推送到本仓库的 GHCR。
 #
 # 来源是上游给 fork 用的模板 deploy/fork-image/build-image.yml，针对本仓库改了几处：
 #
@@ -150,7 +150,7 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           labels: |
-            org.opencontainers.image.title=WorkBuddy Manager
+            org.opencontainers.image.title=workbuddy-free
             org.opencontainers.image.description=腾讯 CodeBuddy 账号池管理控制台 · OpenAI 兼容网关
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}

@@ -406,7 +406,7 @@ class WindowsLauncherUpdateTest(unittest.TestCase):
 
     def test_checks_this_repo_latest_release(self) -> None:
         src = self._src()
-        self.assertIn('api.github.com/repos/ithtelab/workbuddy-manager/releases/latest', src)
+        self.assertIn('api.github.com/repos/Patrick-mufeng/workbuddy-free/releases/latest', src)
         self.assertIn('WorkBuddyManagerSetup.exe', src)
 
     def test_requires_https_and_sha256_before_running(self) -> None:

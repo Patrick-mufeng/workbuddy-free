@@ -858,7 +858,7 @@ namespace WorkBuddyLauncher
         // 逻辑保留（见 InstallerForm.DoInstall 的保留白名单）。
 
         private const string LatestReleaseApi =
-            "https://api.github.com/repos/ithtelab/workbuddy-manager/releases/latest";
+            "https://api.github.com/repos/Patrick-mufeng/workbuddy-free/releases/latest";
         private const string SetupAssetName = "WorkBuddyManagerSetup.exe";
 
         private sealed class UpdateInfo

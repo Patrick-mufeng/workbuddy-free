@@ -188,7 +188,7 @@ Linux / Docker 部署、反向代理与 HTTPS、本地开发等细节见[部署�
 
 - [使用指南](docs/usage.md) —— 账号、密钥与下游接入
 - [功能一览（完整版）](docs/features.md) —— 每条功能的细节
-- [界面预览（全部）](docs/screenshots.md) —— 全部界面截图
+- [界面预览说明](docs/screenshots.md) —— 截图素材说明
 - [开发与架构](docs/development.md) —— 本地开发、架构与目录结构
 - [安全说明](docs/security-notes.md) —— 威胁模型与加固
 - [安全审计报告](docs/SECURITY-AUDIT.md) —— 安全审计记录

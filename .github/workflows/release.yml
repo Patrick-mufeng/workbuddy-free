@@ -380,7 +380,7 @@ jobs:
             # 的版本，不会出现「点了更新却拿到半成品」。
             gh release create "$TAG" \
               --draft \
-              --title "$TAG" \
+              --title "workbuddy-free $TAG" \
               --notes-file RELEASE_NOTES.md \
               "${STAGE}.tar.gz" "${STAGE}.zip"
           fi

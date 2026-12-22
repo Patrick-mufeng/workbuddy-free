@@ -188,7 +188,7 @@ See [security notes](docs/security-notes.md) and the [security audit report](doc
 
 - [Usage guide](docs/usage.md) — accounts, keys and downstream integration
 - [Full feature list](docs/features.md) — details for every feature
-- [Screenshot gallery](docs/screenshots.md) — all UI screenshots
+- [Screenshot note](docs/screenshots.md) — screenshot assets status
 - [Development & architecture](docs/development.md) — local development, architecture and layout
 - [Security notes](docs/security-notes.md) — threat model and hardening
 - [Security audit report](docs/SECURITY-AUDIT.md) — security audit record

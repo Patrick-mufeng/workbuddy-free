@@ -74,7 +74,7 @@ UPSTREAM_PORT = int(os.environ.get('WB_UPSTREAM_PORT') or 7863)
 # 上游容器名（与上游 compose 的 container_name 一致；面板侧 WB2API_CONTAINER 同名）
 UPSTREAM_CONTAINER = os.environ.get('WB2API_CONTAINER') or 'workbuddy2api'
 MANAGER_PORT = int(os.environ.get('WB_MANAGER_PORT') or 7864)
-MANAGER_REPO = os.environ.get('WB_MANAGER_REPO') or 'ithtelab/workbuddy-manager'
+MANAGER_REPO = os.environ.get('WB_MANAGER_REPO') or 'Patrick-mufeng/workbuddy-free'
 
 
 def upstream_health_url() -> str:
@@ -399,7 +399,7 @@ def _github_headers(url: str = '') -> dict:
     """
     headers = {
         'Accept': 'application/vnd.github+json',
-        'User-Agent': 'workbuddy-manager-updater',
+        'User-Agent': 'workbuddy-free-updater',
     }
     if is_mirrored(url):
         return headers
@@ -496,7 +496,7 @@ def _download_once(url: str, dest: Path, rep: Reporter) -> BaseException | None:
     last: BaseException | None = None
     for attempt in (1, 2):
         try:
-            req = urllib.request.Request(url, headers={'User-Agent': 'workbuddy-manager-updater'})
+            req = urllib.request.Request(url, headers={'User-Agent': 'workbuddy-free-updater'})
             with _opener().open(req, timeout=120) as resp, open(dest, 'wb') as fh:
                 shutil.copyfileobj(resp, fh)
             last = None
@@ -1388,7 +1388,7 @@ def fetch_release_via_redirect(latest_url: str | None = None,
     repo = repo or MANAGER_REPO
     req = urllib.request.Request(
         latest_url or f'https://github.com/{repo}/releases/latest',
-        headers={'User-Agent': 'workbuddy-manager-updater'})
+        headers={'User-Agent': 'workbuddy-free-updater'})
 
     class _NoRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, req, fp, code, msg, headers, newurl):  # noqa: ARG002
@@ -1932,7 +1932,7 @@ def restart_service(rep: Reporter) -> None:
         # 报一次「systemctl 重启失败」——那时新代码其实已经就位，用户看到的却是一次
         # 失败的更新（还可能去查一个 Windows 上根本不存在的服务）。如实说明怎么做。
         rep.log('Windows 原生部署：新代码已就位。请关闭当前面板窗口，'
-                '重新执行启动脚本（start-workbuddy-manager.cmd）。')
+                '重新执行启动脚本（windows\service-tools.ps1 start，或 windows\start.cmd）。')
         return
     rc, _ = run(['systemctl', 'restart', SERVICE_NAME], rep=rep, check=False)
     if rc != 0:

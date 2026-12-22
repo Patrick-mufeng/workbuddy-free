@@ -37,9 +37,9 @@ import type {Changelog, ChangelogItem} from '@/lib/types';
 const SEEN_KEY = 'wb.whats-new.seen';
 
 /** 仓库地址：Star 模块与免责声明链接共用，避免两处各写一份而漂移。 */
-const REPO_URL = 'https://github.com/ithtelab/workbuddy-manager';
+const REPO_URL = 'https://github.com/Patrick-mufeng/workbuddy-free';
 /** 界面上展示的仓库简写（链接文字用，省略协议与末尾斜杠）。 */
-const REPO_PATH = 'github.com/ithtelab/workbuddy-manager';
+const REPO_PATH = 'github.com/Patrick-mufeng/workbuddy-free';
 
 /** 分类色点（与「设置 → 更新日志」同一套语义色） */
 const SECTION_DOT: Record<string, string> = {

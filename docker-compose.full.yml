@@ -28,7 +28,7 @@
 
 services:
   workbuddy-manager:
-    image: ${WB_MANAGER_IMAGE:-ghcr.io/ithtelab/workbuddy-manager:latest}
+    image: ${WB_MANAGER_IMAGE:-ghcr.io/patrick-mufeng/workbuddy-manager:latest}
     container_name: workbuddy-manager
     restart: unless-stopped
     environment:
@@ -90,7 +90,7 @@ services:
       start_period: 10s
 
   workbuddy2api:
-    image: ${WB_UPSTREAM_IMAGE:-ghcr.io/ithtelab/workbuddy2api:latest}
+    image: ${WB_UPSTREAM_IMAGE:-ghcr.io/patrick-mufeng/workbuddy2api:latest}
     container_name: workbuddy2api
     restart: unless-stopped
     # 等管理端健康后再起：管理端会在启动时生成 config.json 与 auths/、data/ 目录，
