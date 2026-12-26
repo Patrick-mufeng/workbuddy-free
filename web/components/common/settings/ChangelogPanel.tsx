@@ -275,22 +275,28 @@ export function ChangelogPanel() {
         </Button>
       </div>
 
-      <div className="scroll-slim max-h-[calc(100dvh-260px)] min-h-[320px] space-y-2 overflow-y-auto pr-1">
-        {data.versions.map((v, i) => (
-          <VersionBlock
-            key={v.version}
-            index={i}
-            version={v.version}
-            date={v.date}
-            unreleased={v.unreleased}
-            isCurrent={!v.unreleased && v.version.replace(/^v/i, '') === currentVersion}
-            currentVersion={currentVersion}
-            expanded={open === v.version}
-            onToggle={() => setOpen(open === v.version ? null : v.version)}
-            sections={v.sections}
-          />
-        ))}
-      </div>
+      {data.versions.length === 0 ? (
+        <div className="wb-card py-12 text-center text-xs text-muted-foreground">
+          {t('changelog.empty')}
+        </div>
+      ) : (
+        <div className="scroll-slim max-h-[calc(100dvh-260px)] min-h-[320px] space-y-2 overflow-y-auto pr-1">
+          {data.versions.map((v, i) => (
+            <VersionBlock
+              key={v.version}
+              index={i}
+              version={v.version}
+              date={v.date}
+              unreleased={v.unreleased}
+              isCurrent={!v.unreleased && v.version.replace(/^v/i, '') === currentVersion}
+              currentVersion={currentVersion}
+              expanded={open === v.version}
+              onToggle={() => setOpen(open === v.version ? null : v.version)}
+              sections={v.sections}
+            />
+          ))}
+        </div>
+      )}
 
       {data.truncated && (
         <p className="text-[11px] text-muted-foreground">

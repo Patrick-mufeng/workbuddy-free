@@ -63,4 +63,6 @@ go build -o wb2api.exe ./cmd/server
 **更新管理端本身**可以点：它会下载发布包、核对发布页给的 sha256、替换 `server/` 与 `web/out/`。原生模式
 下它**不会自动重启面板** —— 更新完成后请关掉运行中的窗口，重新执行 `windows\start.cmd`（或后台方式：`windows\service-tools.ps1 start`）。
 （中文 Windows 上，1.0.72 及更早版本的更新进程会在打印日志时因编码问题中断，
-表现为一直停在「正在更新：执行中」；若卡在这里，见 CHANGELOG 里 1.0.73 条目的处理办法。）
+表现为一直停在「正在更新：执行中」。已经卡住的话先重启面板再试；若重启后仍停在旧版本，
+在面板目录打开命令行，先设 `set PYTHONUTF8=1`（PowerShell 用 `$env:PYTHONUTF8=1`），
+再执行 `python deploy/update.py --target manager`，完成后重启面板。）

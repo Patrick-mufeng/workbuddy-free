@@ -15,7 +15,7 @@ import {
 import {systemApi} from '@/lib/api';
 import {useI18n} from '@/lib/i18n/provider';
 import {RichText} from '@/lib/i18n/rich-text';
-import type {Changelog, ChangelogItem} from '@/lib/types';
+import type {Changelog, ChangelogItem, ChangelogVersion} from '@/lib/types';
 
 /**
  * 「本次更新」公告弹窗。
@@ -24,11 +24,14 @@ import type {Changelog, ChangelogItem} from '@/lib/types';
  * 「设置 → 更新日志」。而这一版常常包含**行为变化**（默认值、冷却时长、
  * 路径策略），不知道就会把新行为当成 bug。所以升级后主动弹一次。
  *
- * 三个边界：
+ * 四个边界：
  *   · 每个版本**只弹一次**（localStorage 记已读版本）。关掉后不再打扰，
  *     即使同一浏览器里反复刷新；
  *   · 只在**已登录**的面板里弹（挂在主布局，登录页不弹）；
- *   · 拿不到更新日志时不弹 —— 弹窗本身不该成为新的报错来源。
+ *   · 拿不到更新日志时不弹 —— 弹窗本身不该成为新的报错来源；
+ *   · 当前版本在更新日志里**没有条目**时也不弹：弹窗只展示当前版本那一段，
+ *     没有条目时弹出来只剩标题、Star 与免责声明，正文一片空白。于是这一版弹不弹
+ *     完全由 CHANGELOG.md 决定 —— 写了更新说明就弹，没写就不弹。
  *
  * 版式（2026-10-28 重做）：**只有更新内容滚动**，标题、致谢、免责声明、底部
  * 按钮都固定。此前是整块内容一起滚，12 条记录把弹窗顶到 774px 高，Star 与免责
@@ -74,6 +77,26 @@ function writeSeen(version: string): void {
   } catch {
     /* 写不进去只影响下次仍会弹，不影响阅读 */
   }
+}
+
+// 版本号一律按去掉 `v` 前缀的形态处理，两个原因：
+//   1. `/api/system/changelog` 的 `current` 是 `v2.11.1`（来自 `.version`），
+//      而 CHANGELOG 的段标题是 `[2.11.1]`。严格相等会让 find 永远落空 ——
+//      弹窗照常出现，但一条更新内容都不显示。「更新日志」页也是按这个口径
+//      归一的，这里跟它保持一致。
+//   2. 标题模板只留版本号、`v` 由界面自己加：直接填 `v2.11.1` 会显示成
+//      `本版更新：vv2.11.1`（截图里就是这个样子）。
+const norm = (v: string) => v.replace(/^v/i, '').trim();
+
+/** 当前版本在更新日志里的那一段（「未发布」段不算）；日志里没有这一版时为 undefined。 */
+function currentNotes(res: Changelog | null | undefined): ChangelogVersion | undefined {
+  const version = norm(res?.current || '');
+  return res?.versions?.find((v) => !v.unreleased && norm(v.version) === version);
+}
+
+/** 一段更新日志里共有多少条目。 */
+function itemCount(notes: ChangelogVersion): number {
+  return notes.sections.reduce((n, s) => n + s.items.length, 0);
 }
 
 /** 行内 `**加粗**` / `` `代码` ``，与更新日志页同一套轻量渲染 */
@@ -147,6 +170,9 @@ export function WhatsNewDialog() {
         if (!alive || !res.available || !res.current) return;
         // 已读过这一版就不再弹；版本号变化即视为「刚升级」。
         if (readSeen() === res.current) return;
+        // 这一版在更新日志里没有条目就不弹（见文件头第四条边界）。
+        const notes = currentNotes(res);
+        if (!notes || itemCount(notes) === 0) return;
         setData(res);
         setOpen(true);
       })
@@ -165,20 +191,10 @@ export function WhatsNewDialog() {
   }
 
   // 只展示**当前版本**那一节：历史版本用户自己去「更新日志」看。
-  //
-  // 版本号一律按去掉 `v` 前缀的形态处理，两个原因：
-  //   1. `/api/system/changelog` 的 `current` 是 `v2.11.1`（来自 `.version`），
-  //      而 CHANGELOG 的段标题是 `[2.11.1]`。严格相等会让 find 永远落空 ——
-  //      弹窗照常出现，但一条更新内容都不显示。「更新日志」页也是按这个口径
-  //      归一的，这里跟它保持一致。
-  //   2. 标题模板只留版本号、`v` 由界面自己加：直接填 `v2.11.1` 会显示成
-  //      `本版更新：vv2.11.1`（截图里就是这个样子）。
-  const norm = (v: string) => v.replace(/^v/i, '').trim();
   const version = norm(data?.current || '');
-  const current = data?.versions?.find(
-    (v) => !v.unreleased && norm(v.version) === version);
-  const sections = current?.sections ?? [];
-  const itemCount = sections.reduce((n, s) => n + s.items.length, 0);
+  const notes = currentNotes(data);
+  const sections = notes?.sections ?? [];
+  const count = notes ? itemCount(notes) : 0;
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) dismiss(); }}>
@@ -196,9 +212,9 @@ export function WhatsNewDialog() {
                 v{version}
               </span>
             )}
-            {itemCount > 0 && (
+            {count > 0 && (
               <span className="ml-auto hidden shrink-0 text-[10px] font-normal text-muted-foreground sm:inline">
-                {t('whatsNew.itemCount', {n: itemCount})}
+                {t('whatsNew.itemCount', {n: count})}
               </span>
             )}
           </DialogTitle>

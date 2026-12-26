@@ -7,7 +7,9 @@
 2. 拿不到更新日志时不弹（弹窗不该成为新的报错来源）；
 3. 只在主布局（已登录区域）挂载，登录页不弹；
 4. 弹窗里必须带「使用边界」那段免责声明，且文案与 README 一致
-   （两处各写一份必然漂移）。
+   （两处各写一份必然漂移）；
+5. 当前版本在更新日志里没有条目时不弹 —— 弹窗只展示当前版本那一段，没有条目时
+   弹出来只剩标题、Star 与免责声明，正文一片空白。
 """
 from __future__ import annotations
 
@@ -40,6 +42,23 @@ class WhatsNewDialogTest(unittest.TestCase):
         self.assertIn('!res.available', src, '拿不到更新日志时应当不弹')
         self.assertIn('.catch(', src)
 
+    def test_silent_when_current_version_has_no_notes(self) -> None:
+        """当前版本在更新日志里没有条目时不弹。
+
+        版本号变了、而这一版在 CHANGELOG 里还没有条目时（2026-12-26 版本历史清空后
+        正是这样），照弹的话弹出来只剩标题、Star 与免责声明，正文一片空白 ——
+        看着像渲染坏了。
+        """
+        src = self._src()
+        self.assertIn('const notes = currentNotes(res);', src, '没有按当前版本取更新条目')
+        gate = 'if (!notes || itemCount(notes) === 0) return;'
+        self.assertIn(gate, src, '当前版本没有条目时应当不弹')
+        # 这道闸必须在 setOpen(true) 之前，否则照弹、只是正文为空
+        self.assertLess(src.index(gate), src.index('setOpen(true)'),
+                        '「没有条目就不弹」的判断必须发生在 setOpen(true) 之前')
+        # 渲染与判断必须用同一个取段函数：各写一份的话，某天弹了却显示不出来
+        self.assertIn('currentNotes(data)', src, '渲染正文也应按同一函数取当前版本段落')
+
     def test_mounted_in_main_layout_only(self) -> None:
         layout = _LAYOUT.read_text(encoding='utf-8')
         self.assertIn('WhatsNewDialog', layout, '没有挂到主布局')
@@ -62,7 +81,12 @@ class WhatsNewCopyTest(unittest.TestCase):
                 'starTitle', 'starBody', 'starLink')
 
     def test_star_block_links_to_the_repo(self) -> None:
-        """2k Stars 模块必须同时给出仓库地址与 Star 入口，且都指向本仓库。"""
+        """Star 模块必须同时给出仓库地址与 Star 入口，且都指向本仓库。
+
+        文案本身不得借用参考项目的成绩：2026-12-26 用户要求弹窗内容换成自己项目的，
+        原来的「突破 2k Stars」与「感谢 PR 共创者」对不上本仓库，已改为不带数字的
+        中性措辞（见 WhatsNewCopyTest.test_copy_is_about_this_project）。
+        """
         src = _DIALOG.read_text(encoding='utf-8')
         self.assertIn('whatsNew.starTitle', src, '弹窗里没有 Star 里程碑')
         self.assertIn('whatsNew.starLink', src, '没有 Star 按钮')
@@ -127,6 +151,22 @@ class WhatsNewCopyTest(unittest.TestCase):
             for key in self.REQUIRED:
                 self.assertTrue(str(block.get(key) or '').strip(),
                                 f'{name}.whatsNew.{key} 为空')
+
+    def test_copy_is_about_this_project(self) -> None:
+        """弹窗文案不得借用参考项目的成绩。
+
+        「突破 2k Stars」是参考项目的里程碑，本仓库没有这个数字（2026-12-26 用户
+        要求把弹窗内容换成自己项目的）。文案具体写什么由用户定，这里只钉住「那个
+        数字不再出现」——同步参考项目翻译时最容易把它原样带回来。
+        """
+        import json
+        for name in ('zh-CN', 'zh-TW', 'en', 'ja', 'ko'):
+            data = json.loads((_LOCALES / f'{name}.json').read_text(encoding='utf-8'))
+            block = data.get('whatsNew')
+            self.assertIsInstance(block, dict, f'{name} 缺 whatsNew 段')
+            for key in ('thanks', 'starTitle', 'starBody'):
+                self.assertNotIn('2k', str(block.get(key, '')).lower(),
+                                 f'{name}.whatsNew.{key} 借用了参考项目的 Star 里程碑')
 
     def test_boundary_matches_readme_terms(self) -> None:
         """README 首屏与弹窗的四类禁止项必须一致，避免两处说法漂移。"""

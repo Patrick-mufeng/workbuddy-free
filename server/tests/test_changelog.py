@@ -47,6 +47,22 @@ SAMPLE = """# 更新日志
 - 首个版本
 """
 
+# 守卫自检用的最小样例。版本历史于 2026-12-26 清空重记，此后一段时间里真实的
+# CHANGELOG 可能只有零到几个版本段落 —— 下面几条「至少切出 N 段」的保险在真实
+# 文件上会空转，所以各配一段样例确认检查本身还有效。
+GUARD_SAMPLE = """## [未发布]
+
+### 新增
+
+- 样例条目
+
+## [1.0.0] - 2026-01-01
+
+### 修复
+
+- 样例条目
+"""
+
 
 class ParseChangelogTest(unittest.TestCase):
     def test_versions_in_order(self) -> None:
@@ -180,13 +196,12 @@ class ChangelogOrderTest(unittest.TestCase):
     def _key(version: str) -> tuple[int, ...]:
         return tuple(int(x) for x in re.findall(r'\d+', version))
 
-    def _headings(self) -> list[str]:
-        text = self.ROOT_CHANGELOG.read_text(encoding='utf-8')
+    def _headings(self, text: str | None = None) -> list[str]:
+        if text is None:
+            text = self.ROOT_CHANGELOG.read_text(encoding='utf-8')
         return re.findall(r'^## \[([^\]]+)\]', text, re.M)
 
-    def test_versions_are_newest_first(self) -> None:
-        heads = self._headings()
-        self.assertGreater(len(heads), 50, f'只解析到 {len(heads)} 个版本段落，解析可能失效')
+    def _assert_newest_first(self, heads: list[str]) -> None:
         released = [h for h in heads if h not in ('未发布', 'Unreleased')]
         keys = [self._key(v) for v in released]
         self.assertEqual(
@@ -194,6 +209,18 @@ class ChangelogOrderTest(unittest.TestCase):
             '版本段落没有按从新到旧排列，界面上的更新日志会顺序错乱：'
             + ', '.join(released[:6]),
         )
+
+    def test_versions_are_newest_first(self) -> None:
+        self._assert_newest_first(self._headings())
+
+    def test_order_check_is_not_vacuous(self) -> None:
+        """顺序检查真的会报错 —— 免得真实文件很短（甚至为空）时它「一直通过」。"""
+        misplaced = '## [2.1.0] - 2026-01-01\n\n- x\n\n## [2.2.0] - 2026-01-02\n'
+        heads = self._headings(misplaced)
+        self.assertEqual(heads, ['2.1.0', '2.2.0'], '标题正则失配')
+        with self.assertRaises(AssertionError):
+            self._assert_newest_first(heads)
+        self._assert_newest_first(['未发布', '2.2.0', '2.1.0'])
 
     def test_only_one_unreleased_section_and_it_is_first(self) -> None:
         heads = self._headings()
@@ -226,11 +253,12 @@ class ChangelogIsUserFacingTest(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.text = (Path(__file__).resolve().parents[2] / 'CHANGELOG.md').read_text(encoding='utf-8')
 
-    def _sections(self) -> list[tuple[str, str]]:
+    def _sections(self, text: str | None = None) -> list[tuple[str, str]]:
         """按版本切段，返回 [(版本号, 正文)]。"""
+        text = self.text if text is None else text
         out: list[tuple[str, str]] = []
         cur_ver, buf = '', []
-        for line in self.text.splitlines():
+        for line in text.splitlines():
             m = re.match(r'^##\s*\[([^\]]+)\]', line)
             if m:
                 if cur_ver:
@@ -261,9 +289,13 @@ class ChangelogIsUserFacingTest(unittest.TestCase):
 
     def test_sections_parsed(self) -> None:
         """先确认切段有效，否则下面几条会在空集合上「通过」。"""
-        secs = self._sections()
-        self.assertGreater(len(secs), 10, '没切出版本段落，守卫会空转')
-        self.assertIn('1.0.49', [v for v, _ in secs])
+        if self._sections():
+            return
+        # 真实文件里暂时一个版本都没有（2026-12-26 清空重记）：此时其余守卫在空
+        # 集合上通过是预期行为。用样例确认切段本身还有效，这样重新开始记版本之后，
+        # 真实文件会被真正检查到。
+        self.assertEqual([v for v, _ in self._sections(GUARD_SAMPLE)], ['未发布', '1.0.0'],
+                         '切段失效：样例里的版本段落没被切出来')
 
     def test_no_content_before_the_first_version_heading(self) -> None:
         """第一个 `## [版本]` 之前不能有**条目**（审查发现的空档）。
@@ -335,10 +367,17 @@ class ChangelogIsUserFacingTest(unittest.TestCase):
         self.assertGreater(len(self._user_visible_strings()), 50,
                            '没扫到用户可见的中文提示，例外判定会误伤')
 
+    RELEASED_HEADING = re.compile(r'^## \[[\d.]+\] - \d{4}-\d{2}-\d{2}$', re.M)
+
     def test_released_versions_have_sections(self) -> None:
         """每个已发布段落都要有分类标题（否则页面渲染成一片裸文本）。"""
-        blocks = re.split(r'^## \[[\d.]+\] - \d{4}-\d{2}-\d{2}$', self.text, flags=re.M)[1:]
-        self.assertGreater(len(blocks), 10, '没切出版本段落')
+        blocks = self.RELEASED_HEADING.split(self.text)[1:]
+        if not blocks:
+            # 真实文件里暂时没有已发布段落（2026-12-26 清空重记）。用样例确认切分
+            # 有效：只按「带日期的已发布标题」切，未发布段落不会混进来。
+            self.assertEqual(self.RELEASED_HEADING.split(GUARD_SAMPLE)[1:],
+                             ['\n\n### 修复\n\n- 样例条目\n'], '切分失效')
+            return
         for i, block in enumerate(blocks):
             self.assertIn('###', block, f'第 {i + 1} 个版本段落没有分类标题')
 
